@@ -27,6 +27,8 @@ const GuestLogin = lazyWithRetry(() => import("./pages/GuestLogin"));
 const ChangePassword = lazyWithRetry(() => import("./pages/ChangePassword"));
 const UserProfile = lazyWithRetry(() => import("./pages/UserProfile"));
 const Opensigndrive = lazyWithRetry(() => import("./pages/Opensigndrive"));
+const ProjectsList = lazyWithRetry(() => import("./pages/ProjectsList"));
+const ProjectDetail = lazyWithRetry(() => import("./pages/ProjectDetail"));
 const ManageSign = lazyWithRetry(() => import("./pages/Managesign"));
 const AddAdmin = lazyWithRetry(() => import("./pages/AddAdmin"));
 const UpdateExistUserAdmin = lazyWithRetry(
@@ -109,6 +111,8 @@ function App() {
               <Route path="/dashboard/:id" element={<Dashboard />} />
               <Route path="/profile" element={<Lazy Page={UserProfile} />} />
               <Route path="/drive" element={<Lazy Page={Opensigndrive} />} />
+              <Route path="/projects" element={<Lazy Page={ProjectsList} />} />
+              <Route path="/projects/:id" element={<Lazy Page={ProjectDetail} />} />
               <Route path="/managesign" element={<Navigate to="/dashboard/35KBoSgoAK" replace />} />
               <Route
                 path="/template/:templateId"

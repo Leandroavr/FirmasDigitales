@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useLocation } from "react-router";
 import { formJson } from "../json/FormJson";
 import Parse from "parse";
 import Alert from "../primitives/Alert";
@@ -15,7 +15,8 @@ import {
   decryptPdf,
   base64ToFile,
   getFileAsArrayBuffer,
-  removeTrailingSegment
+  removeTrailingSegment,
+  getProjectsApi
 } from "../constant/Utils";
 import { PDFDocument } from "pdf-lib";
 import axios from "axios";
@@ -55,7 +56,15 @@ const Forms = (props) => {
   const abortController = new AbortController();
   const inputFileRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
+  const [projectsList, setProjectsList] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState(
+    location.state?.projectId || ""
+  );
+  const [selectedDocCategory, setSelectedDocCategory] = useState(
+    location.state?.documentCategory || "Contrato Principal"
+  );
   const [signers, setSigners] = useState([]);
   const [folder, setFolder] = useState({ ObjectId: "", Name: "" });
   const [formData, setFormData] = useState({
@@ -151,6 +160,16 @@ const Forms = (props) => {
       e.target.value = "";
     }
   };
+  useEffect(() => {
+    if (props.title !== "New Template") {
+      getProjectsApi({ status: "All" })
+        .then((res) => {
+          if (Array.isArray(res)) setProjectsList(res);
+        })
+        .catch(() => {});
+    }
+  }, [props.title]);
+
   const handleFileInput = withSessionValidation(async (e) => {
     setpercentage(0);
     try {
@@ -495,6 +514,17 @@ const Forms = (props) => {
             className: props.Cls,
             objectId: folder.ObjectId
           });
+        }
+        if (selectedProjectId) {
+          object.set("project", {
+            __type: "Pointer",
+            className: "contracts_Project",
+            objectId: selectedProjectId
+          });
+          object.set(
+            "documentCategory",
+            selectedDocCategory || "Contrato Principal"
+          );
         }
         if (signers && signers.length > 0) {
           object.set("Signers", signers);
@@ -968,6 +998,48 @@ const Forms = (props) => {
                 placeholder="Descripción del documento (Opcional)"
               />
             </div>
+            {props.title !== "New Template" && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2 p-2.5 rounded-lg bg-base-200/50 border border-base-300">
+                <div className="text-xs">
+                  <label className="block font-medium mb-1">
+                    <i className="fa-light fa-folder-tree mr-1 text-primary"></i>
+                    Proyecto / Expediente (Opcional)
+                  </label>
+                  <select
+                    className="op-select op-select-bordered op-select-sm focus:outline-none w-full text-xs"
+                    value={selectedProjectId}
+                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                  >
+                    <option value="">-- Documento independiente (sin proyecto) --</option>
+                    {projectsList.map((p) => (
+                      <option key={p.objectId} value={p.objectId}>
+                        {p.contractNumber ? `[${p.contractNumber}] ` : ""}
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {selectedProjectId && (
+                  <div className="text-xs">
+                    <label className="block font-medium mb-1">
+                      Categoría en el Expediente
+                    </label>
+                    <select
+                      className="op-select op-select-bordered op-select-sm focus:outline-none w-full text-xs"
+                      value={selectedDocCategory}
+                      onChange={(e) => setSelectedDocCategory(e.target.value)}
+                    >
+                      <option value="Contrato Principal">Contrato Principal</option>
+                      <option value="Anexo / Suplemento">Anexo / Suplemento</option>
+                      <option value="Dictamen Jurídico">Dictamen Jurídico</option>
+                      <option value="Aval Financiero">Aval Financiero</option>
+                      <option value="Ficha de Cliente / Proveedor">Ficha de Cliente / Proveedor</option>
+                      <option value="Otro Soporte">Otro Soporte</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
             {/* {props.title === "New Template" && (
               <div className="text-xs mt-2">
                 <label className="block">{t("description")}</label>

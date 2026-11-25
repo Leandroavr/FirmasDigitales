@@ -5223,3 +5223,27 @@ export function getBase64MimeType(base64) {
   const match = base64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
   return match ? match[1] : null;
 }
+
+
+// Helpers para el módulo de Proyectos / Expedientes Contractuales
+const callProjectCloudFn = async (fnName, data = {}) => {
+  const baseUrl = localStorage.getItem("baseUrl");
+  const parseAppId = localStorage.getItem("parseAppId");
+  const accesstoken = localStorage.getItem("accesstoken");
+  const res = await axios.post(`${baseUrl}functions/${fnName}`, data, {
+    headers: {
+      "Content-Type": "application/json",
+      "X-Parse-Application-Id": parseAppId,
+      sessiontoken: accesstoken
+    }
+  });
+  return res.data?.result;
+};
+
+export const createProjectApi = (payload) => callProjectCloudFn("createProject", payload);
+export const getProjectsApi = (params = {}) => callProjectCloudFn("getProjects", params);
+export const getProjectByIdApi = (projectId) => callProjectCloudFn("getProjectById", { projectId });
+export const updateProjectApi = (payload) => callProjectCloudFn("updateProject", payload);
+export const deleteProjectApi = (projectId) => callProjectCloudFn("deleteProject", { projectId });
+export const getProjectUsersApi = () => callProjectCloudFn("getProjectUsers", {});
+export const assignDocumentToProjectApi = (payload) => callProjectCloudFn("assignDocumentToProject", payload);
