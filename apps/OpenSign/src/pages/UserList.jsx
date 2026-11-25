@@ -310,8 +310,20 @@ const UserList = () => {
     setIsActModal({});
     try {
       const params = { userId, password };
-      await Parse.Cloud.run("resetpassword", params);
-      showAlert("success", t("password-has-been-reset"));
+      const res = await Parse.Cloud.run("resetpassword", params);
+      showAlert("success", res?.message || t("password-has-been-reset"));
+      setUserList((prev) =>
+        prev.map((user) =>
+          user.objectId === userId || user.UserId?.objectId === userId
+            ? { ...user, isLdap: false, UserId: { ...(user.UserId || {}), isLdap: false } }
+            : user
+        )
+      );
+      setDetailUser((prev) =>
+        prev && (prev.objectId === userId || prev.UserId?.objectId === userId)
+          ? { ...prev, isLdap: false, UserId: { ...(prev.UserId || {}), isLdap: false } }
+          : prev
+      );
     } catch (err) {
       console.log("err while reset password", err);
       showAlert("danger", t(err.message), 2000);
@@ -1171,7 +1183,7 @@ const UserList = () => {
 
                   <PasswordResetModal
                     isOpen={Boolean(isActModal["resetpassword_" + item.objectId])}
-                    userId={item?.UserId?.objectId}
+                    userId={item?.UserId?.objectId || item?.objectId}
                     onClose={handleCloseModal}
                     onSubmit={submitPassword}
                     showAlert={showAlert}
