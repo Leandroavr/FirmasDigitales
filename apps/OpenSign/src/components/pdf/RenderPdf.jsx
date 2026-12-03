@@ -12,8 +12,6 @@ import {
   handleWidgetResize,
   handleSignYourselfWidgetResize,
   isMobile,
-  textInputWidget,
-  textWidget,
   pendingButtonZoomScrollRef
 } from "../../constant/Utils";
 import Placeholder from "./Placeholder";
@@ -125,19 +123,6 @@ function RenderPdf(props) {
   const scrollTriggerId = useSelector((state) => state.widget.scrollTriggerId);
   const isOpen = useSelector((state) => state.sidebar.isOpen);
   const pdfContainerRef = useRef(null);
-
-  // Refs for drawing Text Input widget — avoids re-rendering the full tree on
-  // every pointermove event. Only isDrawing (a boolean) is kept in React state
-  // so that the overlay div is mounted/unmounted; coordinates are stored in
-  // refs and the overlay style is updated imperatively via drawingOverlayRef.
-  const [isDrawing, setIsDrawing] = useState(false);
-  const isDrawingRef = useRef(false);
-  const drawStartRef = useRef(null);
-  const drawEndRef = useRef(null);
-  const drawingOverlayRef = useRef(null);
-  // Ref flag to suppress the click event that fires after pointerup when a
-  // widget was just drawn, preventing the Document onClick from deselecting it.
-  const justDrewRef = useRef(false);
 
   useEffect(() => {
     dispatch(toggleSidebar(false));
@@ -462,172 +447,6 @@ function RenderPdf(props) {
     }
   };
 
-  // Handle drawing Text Input widget on PDF
-  const handlePointerDown = (e) => {
-    // Only allow drawing in placeholder mode when no widget is selected
-    if (
-      !props.placeholder ||
-      props.currWidgetsDetails?.key ||
-      props.isDragging
-    ) {
-      return;
-    }
-
-    // Disable drawing on mobile/touch devices to avoid conflicts with pinch-to-zoom
-    if (isMobile || e.pointerType !== "mouse") {
-      return;
-    }
-
-    // Don't draw if clicking on an existing widget
-    if (e.target.closest(".signYourselfBlock")) {
-      return;
-    }
-
-    // For multi-page: detect which page the pointer is on
-    const pageContainer = e.target.closest("[data-page-number]");
-    const drawPageNum = pageContainer
-      ? parseInt(pageContainer.dataset.pageNumber, 10)
-      : props.pageNumber;
-
-    // Use outer container for overlay coordinates (overlay is in outer container)
-    const outerRect = pdfContainerRef.current.getBoundingClientRect();
-    const x = e.clientX - outerRect.left;
-    const y = e.clientY - outerRect.top;
-
-    // Also store page-relative coordinates for widget creation
-    const pageRect = pageContainer
-      ? pageContainer.getBoundingClientRect()
-      : outerRect;
-    const pageX = e.clientX - pageRect.left;
-    const pageY = e.clientY - pageRect.top;
-
-    isDrawingRef.current = true;
-    drawStartRef.current = { x, y, pageX, pageY, pageNum: drawPageNum };
-    drawEndRef.current = { x, y, pageX, pageY };
-    setIsDrawing(true); // single setState to mount the overlay div
-  };
-
-  //`handlePointerMove` function is used to draw text widget on pdf
-  const handlePointerMove = (e) => {
-    if (!isDrawingRef.current || !drawStartRef.current) {
-      return;
-    }
-
-    //get x and y position according to dra on pdf
-    const outerRect = pdfContainerRef.current.getBoundingClientRect();
-    const x = e.clientX - outerRect.left;
-    const y = e.clientY - outerRect.top;
-
-    // Page-relative coordinates for widget creation
-    const pageContainer = pageRefs.current[drawStartRef.current.pageNum];
-    const pageRect = pageContainer
-      ? pageContainer.getBoundingClientRect()
-      : outerRect;
-    const pageX = e.clientX - pageRect.left;
-    const pageY = e.clientY - pageRect.top;
-
-    drawEndRef.current = { x, y, pageX, pageY };
-
-    // Update the overlay position directly via DOM — no setState, no re-render
-    if (drawingOverlayRef.current) {
-      //calculae x and y according to scale or zooom pdf
-      const x_scaled = x / props?.scale;
-      const y_scaled = y / props?.scale;
-      const startX_scaled = drawStartRef.current.x / props?.scale;
-      const startY_scaled = drawStartRef.current.y / props?.scale;
-
-      const width = Math.abs(x_scaled - startX_scaled);
-      const height = Math.abs(y_scaled - startY_scaled);
-      const rectX = Math.min(startX_scaled, x_scaled);
-      const rectY = Math.min(startY_scaled, y_scaled);
-
-      const s = drawingOverlayRef.current.style;
-      s.left = `${rectX}px`;
-      s.top = `${rectY}px`;
-      s.width = `${width}px`;
-      s.height = `${height}px`;
-    }
-  };
-
-  const handlePointerUp = (e) => {
-    if (!isDrawingRef.current || !drawStartRef.current || !drawEndRef.current) {
-      isDrawingRef.current = false;
-      drawStartRef.current = null;
-      drawEndRef.current = null;
-      setIsDrawing(false);
-      return;
-    }
-
-    // Use page-relative coordinates for widget dimensions and position
-    const pageWidth = Math.abs(
-      drawEndRef.current.pageX - drawStartRef.current.pageX
-    );
-    const pageHeight = Math.abs(
-      drawEndRef.current.pageY - drawStartRef.current.pageY
-    );
-
-    // Only create widget if the drawn area is large enough (minimum 30x20 pixels)
-    if (pageWidth > 30 && pageHeight > 20) {
-      const drawPageNum = drawStartRef.current.pageNum;
-      const containerScale = getContainerScale(
-        props.pdfOriginalWH,
-        drawPageNum,
-        props.containerWH
-      );
-
-      const rectX = Math.min(
-        drawStartRef.current.pageX,
-        drawEndRef.current.pageX
-      );
-      const rectY = Math.min(
-        drawStartRef.current.pageY,
-        drawEndRef.current.pageY
-      );
-
-      // Convert pixel coordinates to PDF coordinates
-      const xPosition = rectX / (containerScale * props.scale);
-      const yPosition = rectY / (containerScale * props.scale);
-      const widgetWidth = pageWidth / (containerScale * props.scale);
-      const widgetHeight = pageHeight / (containerScale * props.scale);
-
-      // Create a Text Input widget at the drawn position
-      if (props.addPositionOfSignature) {
-        // If drawing on a different page, update pageNumber first
-        if (drawPageNum !== props.pageNumber && props.setPageNumber) {
-          props.setPageNumber(drawPageNum);
-        }
-        // Simulate dropping a text input widget
-        const type =
-          props?.roleName === "prefill" ? textWidget : textInputWidget;
-        const textInputItem = { text: type, type: "BOX" };
-
-        const monitor = {
-          type: type,
-          getClientOffset: () => ({ x: rectX, y: rectY }),
-          getSourceClientOffset: () => ({ x: rectX, y: rectY })
-        };
-
-        props.addPositionOfSignature(textInputItem, monitor, {
-          customPosition: {
-            xPosition,
-            yPosition,
-            width: widgetWidth,
-            height: widgetHeight
-          }
-        });
-        // Mark that a widget was just drawn so the subsequent click event
-        // does not deselect it via the Document onClick handler.
-        justDrewRef.current = true;
-      }
-    }
-
-    // Reset drawing state
-    isDrawingRef.current = false;
-    drawStartRef.current = null;
-    drawEndRef.current = null;
-    setIsDrawing(false); // single setState to unmount the overlay div
-  };
-
   // Helper: render widgets for a specific page number.
   // Creates per-page bound posWidth/posHeight so getContainerScale uses the
   // correct page, and filters widget data by that page.
@@ -901,12 +720,7 @@ function RenderPdf(props) {
             }
             data-pdf-transform-target
             style={{
-              cursor:
-                props.placeholder &&
-                !props.currWidgetsDetails?.key &&
-                !props.isDragging
-                  ? "crosshair"
-                  : "default",
+              cursor: "default",
               // ✅ top left so content expands into spacer — scroll handles horizontal
               width: props.containerWH?.width,
               transform: `scale(${props?.scale || 1})`, // ✅ both platforms
@@ -918,14 +732,6 @@ function RenderPdf(props) {
             ref={(node) => {
               pdfContainerRef.current = node;
               drop && drop(node);
-            }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerLeave={() => {
-              if (isDrawing) {
-                handlePointerUp();
-              }
             }}
           >
             <Document
@@ -941,10 +747,6 @@ function RenderPdf(props) {
                 props.pageDetails(pdf);
               }}
               onClick={(e) => {
-                if (justDrewRef.current) {
-                  justDrewRef.current = false;
-                  return;
-                }
                 // Don't deselect when clicking on a widget — widgets are now
                 // inside per-page containers within <Document>, so their click
                 // events bubble here. Without this guard the widget's own
@@ -1030,23 +832,6 @@ function RenderPdf(props) {
               scale={props?.scale}
               canvasContainerRef={scrollRef}
             />
-            {/* Drawing rectangle overlay for Text Input widget */}
-            {isDrawing && (
-              <div
-                ref={drawingOverlayRef}
-                style={{
-                  position: "absolute",
-                  left: "0px",
-                  top: "0px",
-                  width: "0px",
-                  height: "0px",
-                  border: "2px dashed #007bff",
-                  backgroundColor: "rgba(0, 123, 255, 0.1)",
-                  pointerEvents: "none",
-                  zIndex: 9999
-                }}
-              />
-            )}
           </div>
         </div>
       </div>

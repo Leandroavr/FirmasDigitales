@@ -539,6 +539,7 @@ function Placeholder(props) {
           {/* delete icon for all widgets */}
           <i
             className="fa-light fa-trash-can icon text-[#188ae2] -right-[8px] -top-[18px] "
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               showGuidelines(false);

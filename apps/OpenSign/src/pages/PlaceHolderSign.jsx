@@ -867,6 +867,7 @@ function PlaceHolderSign() {
         }
       }
     }
+    setCurrWidgetsDetails({});
   };
 
   //function for change page
