@@ -108,11 +108,27 @@ export default async function deleteDocumentPermanent(req) {
   let user = req.user;
   const isMaster = Boolean(req.master);
   if (!user && !isMaster) {
-    const token = req.headers?.['x-parse-session-token'] || req.headers?.['sessiontoken'] || req.params?.sessionToken;
+    const token =
+      req.headers?.['x-parse-session-token'] ||
+      req.headers?.['sessiontoken'] ||
+      req.params?.sessionToken;
     if (token) {
       try {
-        user = await Parse.User.become(token);
-      } catch (_) {}
+        const sessionQuery = new Parse.Query('_Session');
+        sessionQuery.equalTo('sessionToken', token);
+        sessionQuery.include('user');
+        const sessionObj = await sessionQuery.first({ useMasterKey: true });
+        if (sessionObj && sessionObj.get('user')) {
+          user = sessionObj.get('user');
+        }
+      } catch (sessErr) {
+        console.warn('[deleteDocumentPermanent] Error consultando _Session:', sessErr?.message);
+      }
+      if (!user) {
+        try {
+          user = await Parse.User.become(token);
+        } catch (_) {}
+      }
     }
   }
   if (!user && !isMaster) {
@@ -144,10 +160,25 @@ export default async function deleteDocumentPermanent(req) {
     (extUserPtr && extUserPtr.id === userId) ||
     (senderMail && senderMail === userEmail);
 
-  if (!isOwner && !isMaster) {
+  let isSuperAdmin = userEmail === 'admin@brascuba.cu';
+  if (!isSuperAdmin && userId) {
+    const callerExt = await new Parse.Query('contracts_Users')
+      .equalTo('UserId', { __type: 'Pointer', className: '_User', objectId: userId })
+      .select(['Email', 'isSuperAdmin'])
+      .first({ useMasterKey: true });
+    if (
+      callerExt &&
+      ((callerExt.get('Email') || '').toLowerCase().trim() === 'admin@brascuba.cu' ||
+        callerExt.get('isSuperAdmin') === true)
+    ) {
+      isSuperAdmin = true;
+    }
+  }
+
+  if (!isOwner && !isMaster && !isSuperAdmin) {
     throw new Parse.Error(
       Parse.Error.OPERATION_FORBIDDEN,
-      'No tiene permisos para depurar este documento. Solo el propietario creador del documento puede depurarlo.'
+      'No tiene permisos para depurar este documento. Solo el propietario creador del documento o el Superadmin puede depurarlo.'
     );
   }
 
@@ -178,7 +209,15 @@ export default async function deleteDocumentPermanent(req) {
   // Bloqueado: InProgress activo (no completado, no rechazado, no vencido, no borrador, no revocado).
   const isCompleted = Boolean(doc.get('IsCompleted'));
   const isDeclined = Boolean(doc.get('IsDeclined'));
-  const isDraft = Boolean(doc.get('IsDraft') || doc.get('Stage') === 'draft' || doc.get('IsSignyourself'));
+  const placeholders = doc.get('Placeholders');
+  const hasPlaceholders = Array.isArray(placeholders) && placeholders.length > 0;
+  const isNotSent = doc.get('IsSent') === false || !hasPlaceholders || !doc.get('SignedUrl');
+  const isDraft = Boolean(
+    doc.get('IsDraft') ||
+      doc.get('Stage') === 'draft' ||
+      doc.get('IsSignyourself') ||
+      (!isCompleted && !isDeclined && isNotSent)
+  );
   const isRevoked = Boolean(doc.get('IsArchived') || doc.get('IsArchive') || doc.get('IsRevoked'));
   const expiryDate = doc.get('ExpiryDate');
   const isExpired = Boolean(doc.get('IsExpired') || (expiryDate && new Date(expiryDate) < new Date()));
@@ -377,9 +416,16 @@ export async function batchPurgeDocuments(req) {
     }
   }
 
+  if (results.purged === 0 && results.failed > 0) {
+    throw new Parse.Error(
+      Parse.Error.OPERATION_FORBIDDEN,
+      results.errors?.[0]?.error || 'No tienes permiso para eliminar los documentos seleccionados.'
+    );
+  }
+
   return {
     status: 'success',
-    message: `Depuración por lote completada: ${results.purged} depurados, ${results.failed} omitidos/fallidos.`,
+    message: `Eliminación completada: ${results.purged} eliminado(s)${results.failed > 0 ? `, ${results.failed} omitido(s)` : ''}.`,
     data: results,
   };
 }

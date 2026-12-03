@@ -41,6 +41,7 @@ export default async function getDrive(request) {
           docCountQuery.notEqualTo('IsArchive', true);
           docCountQuery.notEqualTo('IsPurged', true);
           docCountQuery.doesNotExist('Folder');
+          docCountQuery.doesNotExist('project');
           docCountQuery.limit(5000);
           docCountQuery.select('CreatedBy');
           const allDocs = await docCountQuery.find({ useMasterKey: true });
@@ -155,6 +156,7 @@ export default async function getDrive(request) {
           }
         }
         query.notEqualTo('HiddenForUsers', userId);
+        query.doesNotExist('project');
         query.include('ExtUserPtr');
         query.include('ExtUserPtr.TenantId');
         query.include('Signers');

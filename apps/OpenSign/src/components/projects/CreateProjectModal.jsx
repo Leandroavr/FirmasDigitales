@@ -213,7 +213,7 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
             <button type="button" onClick={onClose} className="op-btn op-btn-sm op-btn-ghost">
               Cancelar
             </button>
-            <button type="submit" disabled={loading} className="op-btn op-btn-sm op-btn-primary">
+            <button type="submit" disabled={loading} className="op-btn op-btn-sm op-btn-primary text-white">
               {loading ? "Guardando..." : projectToEdit ? "Guardar Cambios" : "Crear Proyecto"}
             </button>
           </div>

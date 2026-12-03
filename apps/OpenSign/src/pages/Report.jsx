@@ -26,6 +26,7 @@ const Report = () => {
   const [tourData, setTourData] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [signerStatusFilter, setSignerStatusFilter] = useState("all");
+  const [projectFilter, setProjectFilter] = useState("all");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [isSearchResult, setIsSearchResult] = useState(false);
   const [allColumns, setAllColumns] = useState([]);
@@ -36,6 +37,7 @@ const Report = () => {
   const [searchLoader, setSearchLoader] = useState(false);
   const debounceTimer = useRef(null);
   const hasMountedSignerFilter = useRef(false);
+  const skipNextFilterEffect = useRef(false);
   const searchAbortRef = useRef(null); // holds AbortController
   // Number of documents to display per page (should always be half of docLimit for proper pagination)
   const docPerPage = 10;
@@ -48,7 +50,11 @@ const Report = () => {
     setReportName("");
     setList([]);
     setSearchTerm("");
+    if (signerStatusFilter !== "all" || projectFilter !== "all") {
+      skipNextFilterEffect.current = true;
+    }
     setSignerStatusFilter("all");
+    setProjectFilter("all");
     setMobileSearchOpen(false);
     const saved = JSON.parse(localStorage.getItem("reportColumns") || "{}");
     if (saved[id]) {
@@ -89,7 +95,7 @@ const Report = () => {
       setVisibleColumns([]);
       setColumnLabels({});
     }
-    getReportData(0, docLimit, "");
+    getReportData(0, docLimit, "", "all", "all");
 
     // Function returned from useEffect is called on unmount
     return () => {
@@ -119,17 +125,21 @@ const Report = () => {
       hasMountedSignerFilter.current = true;
       return;
     }
+    if (skipNextFilterEffect.current) {
+      skipNextFilterEffect.current = false;
+      return;
+    }
     setList([]);
     setIsNextRecord(false);
     setIsMoreDocs(true);
     getDocumentbyUserStatus();
     // eslint-disable-next-line
-  }, [signerStatusFilter]);
+  }, [signerStatusFilter, projectFilter]);
 
   const getDocumentbyUserStatus = async () => {
     setSearchLoader(true);
     try {
-      await getReportData(0, docLimit, searchTerm, signerStatusFilter);
+      await getReportData(0, docLimit, searchTerm, signerStatusFilter, projectFilter);
     } catch (error) {
       console.error("get report by user status error", error);
     } finally {
@@ -167,6 +177,7 @@ const Report = () => {
             reportId: id,
             searchTerm: term,
             signerStatus: signerStatusFilter,
+            projectFilter: projectFilter,
             skip: 0,
             limit: docPerPage
           },
@@ -214,7 +225,8 @@ const Report = () => {
       skipUserRecord = 0,
       limit = 20,
       term = searchTerm,
-      signerStatus = signerStatusFilter
+      signerStatus = signerStatusFilter,
+      projFilter = projectFilter
     ) => {
       // setIsLoader(true);
       const json = reportJson(id);
@@ -277,6 +289,9 @@ const Report = () => {
           }
           if (signerStatus && signerStatus !== "all") {
             params.signerStatus = signerStatus;
+          }
+          if (projFilter && projFilter !== "all") {
+            params.projectFilter = projFilter;
           }
           const url = `${localStorage.getItem("baseUrl")}functions/getReport`;
           const res = await axios.post(url, params, {
@@ -379,6 +394,8 @@ const Report = () => {
     searchLoader,
     signerStatusFilter,
     handleSignerStatusFilter: setSignerStatusFilter,
+    projectFilter,
+    handleProjectFilter: setProjectFilter,
     openColumnModal: () => setIsColumnModal(true)
   };
   return (

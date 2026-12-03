@@ -1,4 +1,5 @@
 import { useState } from "react";
+import axios from "axios";
 import ModalUi from "../../primitives/ModalUi";
 import { EmailBody } from "./EmailBody";
 import {
@@ -66,7 +67,32 @@ function CustomizeMail(props) {
       setIsLoader(false);
       props?.setMailStatus(statusMap[mailRes?.status] ?? "failed");
     } else {
-      alert("something-went-wrong-mssg");
+      setIsLoader(false);
+      alert(t("something-went-wrong-mssg"));
+    }
+  };
+
+  const handleManualShareOnly = async () => {
+    setIsLoader(true);
+    try {
+      await axios.put(
+        `${localStorage.getItem("baseUrl")}classes/contracts_Document/${props?.documentId}`,
+        { SendMail: false, IsSent: true, EmailError: "" },
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "X-Parse-Application-Id": localStorage.getItem("parseAppId"),
+            "X-Parse-Session-Token": localStorage.getItem("accesstoken")
+          }
+        }
+      );
+    } catch (e) {
+      console.warn("Error marcando envío manual sin correo:", e);
+    } finally {
+      setIsLoader(false);
+      props?.setIsMailModal(false);
+      props?.setIsSend(true);
+      props?.setMailStatus("quotareached");
     }
   };
 
@@ -110,12 +136,20 @@ function CustomizeMail(props) {
         >
           <div className="max-h-96 overflow-y-scroll scroll-hide p-[20px] text-base-content">
             <span>{t("placeholder-alert-3")}</span>
-            <div className="flex flex-row items-center gap-2 mt-4">
+            <div className="flex flex-wrap flex-row items-center gap-2 mt-4">
               <button
                 onClick={() => handleEmailSendToSigners()}
-                className="op-btn op-btn-primary font-[500] text-sm shadow px-6"
+                className="op-btn op-btn-primary text-white font-[500] text-sm shadow px-6"
               >
                 {t("send")}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleManualShareOnly()}
+                className="op-btn op-btn-outline text-slate-700 border-slate-300 hover:bg-slate-100 text-xs px-4"
+                title="Marcar como enviado sin enviar correos para compartir los enlaces manualmente"
+              >
+                <i className="fa-light fa-link mr-1"></i> No enviar correo (compartir enlace)
               </button>
             </div>
 

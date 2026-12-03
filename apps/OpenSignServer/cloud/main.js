@@ -66,6 +66,7 @@ import {
   deleteProject,
   getProjectUsers,
   assignDocumentToProject,
+  getUnassignedDocuments,
 } from './parsefunction/projects.js';
 import filterDocs from './parsefunction/filterDocs.js';
 import sendDeleteUserMail from './parsefunction/sendDeleteUserMail.js';
@@ -189,6 +190,7 @@ Parse.Cloud.define('updateProject', updateProject);
 Parse.Cloud.define('deleteProject', deleteProject);
 Parse.Cloud.define('getProjectUsers', getProjectUsers);
 Parse.Cloud.define('assignDocumentToProject', assignDocumentToProject);
+Parse.Cloud.define('getUnassignedDocuments', getUnassignedDocuments);
 
 // Programar verificación periódica de documentos por expirar y expirados (cada 1 hora y a los 60 seg de iniciar)
 setTimeout(() => {

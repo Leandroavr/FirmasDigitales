@@ -508,13 +508,6 @@ const Forms = (props) => {
         }
         object.set("URL", fileupload);
         object.set("CreatedBy", Parse.User.createWithoutData(currentUser.id));
-        if (folder && folder.ObjectId) {
-          object.set("Folder", {
-            __type: "Pointer",
-            className: props.Cls,
-            objectId: folder.ObjectId
-          });
-        }
         if (selectedProjectId) {
           object.set("project", {
             __type: "Pointer",
@@ -525,6 +518,12 @@ const Forms = (props) => {
             "documentCategory",
             selectedDocCategory || "Contrato Principal"
           );
+        } else if (folder && folder.ObjectId) {
+          object.set("Folder", {
+            __type: "Pointer",
+            className: props.Cls,
+            objectId: folder.ObjectId
+          });
         }
         if (signers && signers.length > 0) {
           object.set("Signers", signers);
@@ -1008,7 +1007,13 @@ const Forms = (props) => {
                   <select
                     className="op-select op-select-bordered op-select-sm focus:outline-none w-full text-xs"
                     value={selectedProjectId}
-                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedProjectId(val);
+                      if (val) {
+                        setFolder({ ObjectId: "", Name: "" });
+                      }
+                    }}
                   >
                     <option value="">-- Documento independiente (sin proyecto) --</option>
                     {projectsList.map((p) => (
@@ -1078,19 +1083,23 @@ const Forms = (props) => {
               />
             </div>
             {props.title === "Sign Yourself" ? (
-              <SelectFolder
-                onSuccess={handleFolder}
-                folderCls={props.Cls}
-                isReset={isReset}
-              />
+              !selectedProjectId && (
+                <SelectFolder
+                  onSuccess={handleFolder}
+                  folderCls={props.Cls}
+                  isReset={isReset}
+                />
+              )
             ) : (
               <div className="flex flex-col md:flex-row w-full mt-4 md:mt-10 gap-3">
                 <div className="card bg-base-100 rounded-box flex-grow-0 w-full p-3">
-                  <SelectFolder
-                    onSuccess={handleFolder}
-                    folderCls={props.Cls}
-                    isReset={isReset}
-                  />
+                  {!selectedProjectId && (
+                    <SelectFolder
+                      onSuccess={handleFolder}
+                      folderCls={props.Cls}
+                      isReset={isReset}
+                    />
+                  )}
                   {props.title === "New Template" && (
                     <>
                       <span className=" mb-2 font-[400] mt-3 block">

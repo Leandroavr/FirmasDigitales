@@ -18,6 +18,7 @@ export default async function getReport(request) {
   const skip = request.params.skip;
   const searchTerm = request.params.searchTerm || '';
   const signerStatus = request.params.signerStatus || '';
+  const projectFilter = request.params.projectFilter || 'all';
 
   const serverUrl = cloudServerUrl; //process.env.SERVER_URL;
   const appId = serverAppId;
@@ -97,6 +98,11 @@ export default async function getReport(request) {
 
       if (clsName === 'contracts_Document') {
         paramsObj.IsPurged = { $ne: true };
+        if (projectFilter === 'projects') {
+          paramsObj.project = { $exists: true, $ne: null };
+        } else if (projectFilter === 'independent') {
+          paramsObj.project = { $exists: false };
+        }
       }
 
       if (clsName === 'contracts_Document' && signerStatus) {
