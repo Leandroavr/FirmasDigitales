@@ -4766,6 +4766,8 @@ export const sendEmailToSigners = async (
     pdfDetails?.[0]?.SendinOrder === "true";
   const firstSignerName =
     signerMail?.[0]?.Name || signerMail?.[0]?.Email || "1er firmante";
+  let sentCount = 0;
+  let lastMailError = "";
   for (let i = 0; i < signerMail.length; i++) {
     try {
       const objectId = signerMail[i].objectId;
@@ -4784,19 +4786,6 @@ export const sendEmailToSigners = async (
           replacedRequestBody +
           "</body> </html>";
 
-        // const variables = {
-        //   document_title: documentName,
-        //   note: pdfDetails?.[0]?.Note,
-        //   sender_name: senderName,
-        //   sender_mail: senderEmail,
-        //   sender_phone: senderPhone || "",
-        //   receiver_name: signerMail[i]?.Name || "",
-        //   receiver_email: signerMail[i].Email,
-        //   receiver_phone: signerMail[i]?.Phone || "",
-        //   expiry_date: localExpireDate,
-        //   company_name: orgName,
-        //   signing_url: signPdf
-        // };
         const variables = {
           document_title: documentName,
           title: documentName,
@@ -4825,19 +4814,6 @@ export const sendEmailToSigners = async (
           "<html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8' /></head><body>" +
           replacedRequestBody +
           "</body> </html>";
-        // const variables = {
-        //   document_title: documentName,
-        //   note: pdfDetails?.[0]?.Note,
-        //   sender_name: senderName,
-        //   sender_mail: senderEmail,
-        //   sender_phone: senderPhone || "",
-        //   receiver_name: signerMail[i]?.Name || "",
-        //   receiver_email: signerMail[i].Email,
-        //   receiver_phone: signerMail[i]?.Phone || "",
-        //   expiry_date: localExpireDate,
-        //   company_name: orgName,
-        //   signing_url: signPdf
-        // };
         const variables = {
           document_title: documentName,
           title: documentName,
@@ -4855,15 +4831,6 @@ export const sendEmailToSigners = async (
         };
         replaceVar = replaceMailVaribles(mailSubject, htmlReqBody, variables);
       }
-      // const mailparam = {
-      //   senderName: senderName,
-      //   note: pdfDetails?.[0]?.Note || "",
-      //   senderMail: senderEmail,
-      //   title: documentName,
-      //   organization: orgName,
-      //   localExpireDate: localExpireDate,
-      //   signingUrl: signPdf
-      // };
       const mailparam = {
         senderName: senderName,
         note: docNote,
@@ -4871,12 +4838,9 @@ export const sendEmailToSigners = async (
         documentType: docType,
         senderMail: senderEmail,
         title: documentName,
-        // organization: orgName,
         localExpireDate: localExpireDate,
         signingUrl: signPdf
       };
-      // Pick a role-appropriate default template (viewers get a "view"
-      // template instead of the "sign" template).
       const isWaitingTurn = isSendInOrder && i > 0;
       const defaultTemplate = isWaitingTurn
         ? mailTemplateWaitingTurn(mailparam, firstSignerName)
@@ -4898,11 +4862,22 @@ export const sendEmailToSigners = async (
       };
 
       sendMail = await axios.post(url, params, { headers: headers });
+      if (sendMail?.data?.result?.status === "success") {
+        sentCount += 1;
+      } else {
+        lastMailError =
+          sendMail?.data?.result?.message || "Error al enviar correo SMTP.";
+      }
     } catch (error) {
       console.log("error", error);
+      lastMailError =
+        error?.response?.data?.error ||
+        error?.message ||
+        "Error de red o SMTP al enviar correo.";
     }
   }
-  if (sendMail?.data?.result?.status === "success") {
+  const allEmailsSent = signerMail.length > 0 && sentCount === signerMail.length;
+  if (allEmailsSent) {
     const sessiontoken = localStorage.getItem("accesstoken");
     if (pdfDetails[0]?.objectId && sessiontoken) {
       try {
@@ -4911,16 +4886,20 @@ export const sendEmailToSigners = async (
           data = {
             RequestBody: customizeMail?.body,
             RequestSubject: customizeMail.subject,
-            SendMail: true
+            SendMail: true,
+            IsSent: true,
+            EmailError: ""
           };
         } else if (defaultMail?.body && defaultMail?.subject) {
           data = {
             RequestBody: defaultMail?.body,
             RequestSubject: defaultMail?.subject,
-            SendMail: true
+            SendMail: true,
+            IsSent: true,
+            EmailError: ""
           };
         } else {
-          data = { SendMail: true };
+          data = { SendMail: true, IsSent: true, EmailError: "" };
         }
         const docUrl = `${localStorage.getItem("baseUrl")}classes/contracts_Document`;
         await axios.put(`${docUrl}/${pdfDetails[0]?.objectId}`, data, {
@@ -5012,7 +4991,33 @@ export const sendEmailToSigners = async (
     }
     return { status: "success" };
   } else {
-    return { status: sendMail?.data?.result?.status };
+    const sessiontoken = localStorage.getItem("accesstoken");
+    if (pdfDetails[0]?.objectId && sessiontoken) {
+      try {
+        const docUrl = `${localStorage.getItem("baseUrl")}classes/contracts_Document`;
+        await axios.put(
+          `${docUrl}/${pdfDetails[0]?.objectId}`,
+          {
+            IsSent: false,
+            SendMail: false,
+            EmailError: lastMailError || "Falló el envío de correo SMTP."
+          },
+          {
+            headers: {
+              "Content-Type": "application/json",
+              "X-Parse-Application-Id": localStorage.getItem("parseAppId"),
+              "X-Parse-Session-Token": sessiontoken
+            }
+          }
+        );
+      } catch (err) {
+        console.warn("No se pudo registrar EmailError:", err?.message);
+      }
+    }
+    return {
+      status: sendMail?.data?.result?.status || "error",
+      error: lastMailError
+    };
   }
 };
 /**
@@ -5223,3 +5228,33 @@ export function getBase64MimeType(base64) {
   const match = base64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,/);
   return match ? match[1] : null;
 }
+
+
+// Helpers para el módulo de Proyectos / Expedientes Contractuales
+const callProjectCloudFn = async (fnName, data = {}) => {
+  const baseUrl = localStorage.getItem("baseUrl");
+  const parseAppId = localStorage.getItem("parseAppId");
+  const sessionToken =
+    localStorage.getItem("accesstoken") ||
+    Parse.User.current()?.getSessionToken() ||
+    "";
+  const res = await axios.post(`${baseUrl}functions/${fnName}`, data, {
+    headers: {
+      "Content-Type": "application/json",
+      "X-Parse-Application-Id": parseAppId,
+      "X-Parse-Session-Token": sessionToken,
+      sessiontoken: sessionToken
+    }
+  });
+  return res.data?.result;
+};
+
+export const createProjectApi = (payload) => callProjectCloudFn("createProject", payload);
+export const getProjectsApi = (params = {}) => callProjectCloudFn("getProjects", params);
+export const getProjectByIdApi = (projectId) => callProjectCloudFn("getProjectById", { projectId });
+export const updateProjectApi = (payload) => callProjectCloudFn("updateProject", payload);
+export const deleteProjectApi = (projectId) => callProjectCloudFn("deleteProject", { projectId });
+export const getProjectUsersApi = () => callProjectCloudFn("getProjectUsers", {});
+export const assignDocumentToProjectApi = (payload) => callProjectCloudFn("assignDocumentToProject", payload);
+export const getUnassignedDocumentsApi = () => callProjectCloudFn("getUnassignedDocuments", {});
+export const purgeDocumentApi = (docId) => callProjectCloudFn("deleteDocumentPermanent", { docId });

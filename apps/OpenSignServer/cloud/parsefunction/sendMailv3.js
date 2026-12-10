@@ -80,7 +80,7 @@ async function sendMailProvider(req) {
   } catch (err) {
     console.log(`sendmailv3 Error: ${err}`);
     if (err) {
-      return { status: 'error' };
+      return { status: 'error', message: err?.message || 'Error SMTP al enviar el correo.' };
     }
   } finally {
     if (transporterSMTP) {

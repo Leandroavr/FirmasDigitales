@@ -50,6 +50,21 @@ export default async function getUserListByOrg(req) {
       extUser.descending('createdAt');
       const userRes = await extUser.find({ useMasterKey: true });
       if (userRes.length > 0) {
+        for (const u of userRes) {
+          const userPointer = u.get('UserId');
+          if ((!userPointer || !userPointer.id) && u.get('Email')) {
+            const uq = new Parse.Query(Parse.User);
+            uq.equalTo('email', u.get('Email').toLowerCase().trim());
+            const authU = await uq.first({ useMasterKey: true });
+            if (authU) {
+              u.set('UserId', authU);
+              if (callerTenantId && !u.get('TenantId')) {
+                u.set('TenantId', { __type: 'Pointer', className: 'partners_Tenant', objectId: callerTenantId });
+              }
+              await u.save(null, { useMasterKey: true });
+            }
+          }
+        }
         const _userRes = JSON.parse(JSON.stringify(userRes));
         return _userRes;
       } else {

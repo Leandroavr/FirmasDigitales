@@ -22,6 +22,14 @@ const sidebarList = [
     objectId: "35KBoSgoAK"
   },
   {
+    icon: "fa-light fa-folder-tree",
+    title: "Proyectos",
+    target: "_self",
+    pageType: "",
+    description: "",
+    objectId: "projects"
+  },
+  {
     icon: "fa-light fa-pen-nib",
     title: "Sign yourself",
     target: "_self",

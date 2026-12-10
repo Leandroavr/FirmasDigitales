@@ -58,6 +58,16 @@ import updateTenant from './parsefunction/updateTenant.js';
 import recreateDocument from './parsefunction/recreateDocument.js';
 import loginUser from './parsefunction/loginUser.js';
 import addUser from './parsefunction/addUser.js';
+import {
+  createProject,
+  getProjects,
+  getProjectById,
+  updateProject,
+  deleteProject,
+  getProjectUsers,
+  assignDocumentToProject,
+  getUnassignedDocuments,
+} from './parsefunction/projects.js';
 import filterDocs from './parsefunction/filterDocs.js';
 import sendDeleteUserMail from './parsefunction/sendDeleteUserMail.js';
 import resetPassword from './parsefunction/resetPassword.js';
@@ -173,6 +183,14 @@ Parse.Cloud.define('toggleUserAuthType', toggleUserAuthType);
 Parse.Cloud.define('updateUserJobAndDepartment', updateUserJobAndDepartment);
 Parse.Cloud.define('checkExpirationsJob', checkExpirationsJob);
 Parse.Cloud.define('delegateDocumentToSecretary', delegateDocumentToSecretary);
+Parse.Cloud.define('createProject', createProject);
+Parse.Cloud.define('getProjects', getProjects);
+Parse.Cloud.define('getProjectById', getProjectById);
+Parse.Cloud.define('updateProject', updateProject);
+Parse.Cloud.define('deleteProject', deleteProject);
+Parse.Cloud.define('getProjectUsers', getProjectUsers);
+Parse.Cloud.define('assignDocumentToProject', assignDocumentToProject);
+Parse.Cloud.define('getUnassignedDocuments', getUnassignedDocuments);
 
 // Programar verificación periódica de documentos por expirar y expirados (cada 1 hora y a los 60 seg de iniciar)
 setTimeout(() => {

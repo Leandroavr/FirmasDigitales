@@ -273,7 +273,8 @@ function PlaceHolderSign() {
         setPdfBase64Url(base64Pdf);
       }
       setOwner(documentData?.[0]?.ExtUserPtr);
-      const alreadyPlaceholder = documentData[0]?.SignedUrl;
+      const alreadyPlaceholder =
+        documentData[0]?.SignedUrl && documentData[0]?.IsSent !== false;
       // Check if document is sent for signing
       if (alreadyPlaceholder) {
         // Check if the document is completed
@@ -491,7 +492,8 @@ function PlaceHolderSign() {
     } else if (res.length && res[0]?.objectId) {
       setSignerUserId(res[0].objectId);
       const tourstatus = res[0].TourStatus && res[0].TourStatus;
-      const alreadyPlaceholder = documentData[0]?.SignedUrl;
+      const alreadyPlaceholder =
+        documentData[0]?.SignedUrl && documentData[0]?.IsSent !== false;
       if (alreadyPlaceholder) {
         setCheckTourStatus(true);
       } else if (tourstatus && tourstatus.length > 0) {
@@ -865,6 +867,7 @@ function PlaceHolderSign() {
         }
       }
     }
+    setCurrWidgetsDetails({});
   };
 
   //function for change page
@@ -1108,6 +1111,7 @@ function PlaceHolderSign() {
           URL: pdfUrl,
           Signers: signers,
           SentToOthers: true,
+          IsSent: false,
           SignatureType: pdfDetails?.[0]?.SignatureType,
           ExpiryDate: { iso: updateExpiryDate, __type: "Date" },
           ...(extUserObj?.UserRole === "contracts_Secretary" && {
@@ -1611,7 +1615,22 @@ function PlaceHolderSign() {
       }
     }
   };
-  const handleRecipientSign = () => {
+  const handleRecipientSign = async () => {
+    try {
+      await axios.put(
+        `${localStorage.getItem("baseUrl")}classes/contracts_Document/${documentId}`,
+        { SendMail: false, IsSent: true },
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "X-Parse-Application-Id": localStorage.getItem("parseAppId"),
+            "X-Parse-Session-Token": localStorage.getItem("accesstoken")
+          }
+        }
+      );
+    } catch (e) {
+      console.warn("No se pudo marcar IsSent al iniciar firma directa:", e);
+    }
     if (currentId) {
       navigate(`/recipientSignPdf/${documentId}/${currentId}`);
     } else {
@@ -1982,6 +2001,9 @@ function PlaceHolderSign() {
                 )}
                 handleClose={() => {
                   setIsSend(false);
+                  if (mailStatus === "failed") {
+                    return;
+                  }
                   setSignerPos([]);
                   navigate("/report/1MwEuxLEkF");
                 }}
@@ -2009,7 +2031,37 @@ function PlaceHolderSign() {
                           <div className="my-3">{handleShareList()}</div>
                         </div>
                       ) : mailStatus === "failed" ? (
-                        <p>{t("mail-failed")} </p>
+                        <div className="text-center space-y-3">
+                          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm">
+                            <p className="font-semibold mb-1">
+                              <i className="fa-solid fa-triangle-exclamation mr-1"></i>
+                              Falló el envío del correo electrónico (SMTP)
+                            </p>
+                            <p className="text-xs">
+                              Ningún firmante recibió notificación. El documento{" "}
+                              <strong>permanece en Borrador</strong> con todos sus campos guardados para que puedas reintentar el envío más tarde.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap justify-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsSend(false);
+                                setIsMailModal(true);
+                              }}
+                              className="op-btn op-btn-sm op-btn-primary text-white"
+                            >
+                              <i className="fa-light fa-rotate-right mr-1"></i> Reintentar envío
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsSend(false)}
+                              className="op-btn op-btn-sm op-btn-ghost text-base-content"
+                            >
+                              Seguir editando
+                            </button>
+                          </div>
+                        </div>
                       ) : mailStatus === "emailnotverified" ? (
                         <div>
                           <p>

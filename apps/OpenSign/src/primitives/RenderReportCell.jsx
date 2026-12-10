@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { formatDateToDdMmmYyyy, getSignerDisplayName } from "../constant/Utils";
 import SignerCell from "./SignerCell";
 
@@ -36,6 +37,7 @@ export const RenderReportCell = ({
   handleItemClick
 }) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const appName = "OpenSign™";
   const drivename = appName === "OpenSign™" ? "OpenSign™" : "";
   switch (col) {
@@ -65,6 +67,28 @@ export const RenderReportCell = ({
               >
                 {docType}
               </span>
+            </div>
+          )}
+          {rowData?.project?.objectId && (
+            <div className="mt-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/projects/${rowData.project.objectId}`);
+                }}
+                title={`Ir al proyecto: ${
+                  rowData.project.contractNumber
+                    ? `[${rowData.project.contractNumber}] `
+                    : ""
+                }${rowData.project.name || ""}`}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 px-1.5 py-0.5 rounded leading-tight text-left transition-colors"
+              >
+                <i className="fa-light fa-folder-tree text-[10px] shrink-0"></i>
+                <span className="truncate max-w-[220px]">
+                  {rowData.documentCategory || "Proyecto"}
+                </span>
+              </button>
             </div>
           )}
           {rowData?.Note && (
@@ -108,6 +132,23 @@ export const RenderReportCell = ({
     case "Note":
       return null;
     case "Folder":
+      if (rowData?.project?.objectId) {
+        return (
+          <td key={col} className="py-3 px-3 text-center">
+            <button
+              type="button"
+              onClick={() => navigate(`/projects/${rowData.project.objectId}`)}
+              className="text-xs font-medium text-indigo-700 hover:text-indigo-900 hover:underline"
+              title={`Abrir proyecto: ${rowData.project.name || ""}`}
+            >
+              {rowData.project.contractNumber
+                ? `[${rowData.project.contractNumber}] `
+                : ""}
+              {rowData.project.name || "Expediente"}
+            </button>
+          </td>
+        );
+      }
       return (
         <td key={col} className="py-3 px-3 text-center">
           {rowData?.Folder?.Name ||

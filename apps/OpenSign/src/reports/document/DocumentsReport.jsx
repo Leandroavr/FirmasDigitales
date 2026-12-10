@@ -54,6 +54,12 @@ const DocumentsReport = (props) => {
   const [actLoader, setActLoader] = useState({});
   const [isDeleteModal, setIsDeleteModal] = useState({});
   const [selectedDocIds, setSelectedDocIds] = useState([]);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+
+  useEffect(() => {
+    setIsMultiSelectMode(false);
+    setSelectedDocIds([]);
+  }, [props.ReportName]);
   const [isBatchPurgeModal, setIsBatchPurgeModal] = useState(false);
   const [isBatchPurging, setIsBatchPurging] = useState(false);
   const [isRevoke, setIsRevoke] = useState({});
@@ -365,19 +371,36 @@ const DocumentsReport = (props) => {
     }
   };
 
-  const checkIsOwner = (doc) => {
+  const isCurrentUserSuperAdmin = () => {
     const userRole = localStorage.getItem("_user_role");
-    const isAdmin = userRole === "Admin" || userRole === "superAdmin";
-    if (isAdmin) return true;
+    const ext = extClass?.[0];
+    const email = (ext?.Email || "").toLowerCase().trim();
+    return (
+      userRole === "superAdmin" ||
+      ext?.isSuperAdmin === true ||
+      email === "admin@brascuba.cu"
+    );
+  };
+
+  const checkIsOwner = (doc) => {
+    if (isCurrentUserSuperAdmin()) return true;
     const currentUserObj = localStorage.getItem(
       `Parse/${localStorage.getItem("parseAppId")}/currentUser`
     );
     const currentUserId = currentUserObj ? JSON.parse(currentUserObj)?.objectId : "";
+    const extUserId = extClass?.[0]?.objectId || "";
     const docOwnerId =
       doc?.CreatedBy?.objectId ||
       doc?.CreatedBy?.id ||
       (typeof doc?.CreatedBy === "string" ? doc?.CreatedBy : "");
-    return docOwnerId === currentUserId;
+    const docExtUserUid =
+      doc?.ExtUserPtr?.UserId?.objectId ||
+      (typeof doc?.ExtUserPtr?.UserId === "string" ? doc?.ExtUserPtr.UserId : "");
+    const docExtPtrId = doc?.ExtUserPtr?.objectId || "";
+    return (
+      (currentUserId && (docOwnerId === currentUserId || docExtUserUid === currentUserId)) ||
+      (extUserId && docExtPtrId === extUserId)
+    );
   };
 
   const handleDelete = utils.withSessionValidation(async (item) => {
@@ -434,7 +457,11 @@ const DocumentsReport = (props) => {
 
     const isCompleted = Boolean(doc?.IsCompleted) || isCompletedReport;
     const isDeclined = Boolean(doc?.IsDeclined || doc?.DeclineReason) || isDeclinedReport;
-    const isDraft = Boolean(doc?.IsDraft || doc?.Stage === "draft" || doc?.IsSignyourself);
+    const hasPlaceholders = Array.isArray(doc?.Placeholders) && doc.Placeholders.length > 0;
+    const isNotSent = doc?.IsSent === false || !hasPlaceholders || !doc?.SignedUrl;
+    const isDraft =
+      Boolean(doc?.IsDraft || doc?.Stage === "draft" || doc?.IsSignyourself) ||
+      (!isCompleted && !isDeclined && isNotSent);
     const isRevoked = Boolean(doc?.IsArchived || doc?.IsArchive || doc?.IsRevoked);
     const isExpired = Boolean(doc?.IsExpired || (doc?.ExpiryDate?.iso && new Date(doc.ExpiryDate.iso) < new Date())) || isExpiredReport;
     return isCompleted || isDeclined || isDraft || isRevoked || isExpired;
@@ -457,6 +484,7 @@ const DocumentsReport = (props) => {
         );
         props.setList(updatedList);
         setSelectedDocIds([]);
+        setIsMultiSelectMode(false);
         setIsBatchPurgeModal(false);
       }
     } catch (err) {
@@ -1198,7 +1226,41 @@ const DocumentsReport = (props) => {
               </span>
             )}
           </div>
-          <div className="flex flex-row justify-center items-center gap-3 mb-2">
+          <div className="flex flex-wrap flex-row justify-center items-center gap-2 mb-2">
+            {props.handleProjectFilter && (
+              <select
+                className="op-select op-select-bordered op-select-sm text-xs text-slate-700"
+                value={props.projectFilter || "all"}
+                onChange={(e) => props.handleProjectFilter(e.target.value)}
+                title="Filtrar documentos por origen"
+              >
+                <option value="all">Todos</option>
+                <option value="projects">De Proyectos</option>
+                <option value="independent">Independientes</option>
+              </select>
+            )}
+            {!isDashboard && selectableDocs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isMultiSelectMode) {
+                    setIsMultiSelectMode(false);
+                    setSelectedDocIds([]);
+                  } else {
+                    setIsMultiSelectMode(true);
+                  }
+                }}
+                className={`op-btn op-btn-sm gap-1.5 text-xs ${
+                  isMultiSelectMode
+                    ? "op-btn-primary text-white"
+                    : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
+                }`}
+                title="Activar selección múltiple para eliminar varios documentos"
+              >
+                <i className="fa-light fa-list-check"></i>
+                <span>{isMultiSelectMode ? "Cancelar selección" : "Seleccionar varios"}</span>
+              </button>
+            )}
             {/* Search input for report bigger in width */}
             {titleElement?.width > 500 && (
               <div className="flex">
@@ -1274,27 +1336,31 @@ const DocumentsReport = (props) => {
           </div>
         )}
         {/* Batch Purge Toolbar */}
-        {selectedDocIds.length > 0 && (
-          <div className="mx-3 my-2 p-2.5 bg-error/10 border border-error/30 rounded-lg flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-error font-medium">
-              <i className="fa-light fa-circle-check"></i>
-              <span>{selectedDocIds.length} documento(s) seleccionado(s) para depurar</span>
+        {isMultiSelectMode && selectedDocIds.length > 0 && (
+          <div className="mx-3 my-2 p-2.5 bg-red-50 border border-red-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm text-red-900 font-medium">
+              <i className="fa-solid fa-circle-check text-red-600"></i>
+              <span>
+                {selectedDocIds.length === 1
+                  ? "1 documento seleccionado para eliminar"
+                  : `${selectedDocIds.length} documentos seleccionados para eliminar`}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedDocIds([])}
-                className="op-btn op-btn-ghost op-btn-sm text-xs"
+                className="op-btn op-btn-ghost op-btn-sm text-xs text-slate-700 hover:bg-red-100"
               >
                 Deseleccionar
               </button>
               <button
                 type="button"
                 onClick={() => setIsBatchPurgeModal(true)}
-                className="op-btn op-btn-error op-btn-sm text-white flex items-center gap-1.5 shadow"
+                className="op-btn op-btn-sm bg-red-600 hover:bg-red-700 text-white border-none flex items-center gap-1.5 shadow"
               >
                 <i className="fa-light fa-trash-can-slash"></i>
-                <span>Depurar seleccionados</span>
+                <span>Eliminar seleccionados</span>
               </button>
             </div>
           </div>
@@ -1313,28 +1379,30 @@ const DocumentsReport = (props) => {
           <table className="op-table border-collapse w-full mb-4">
             <thead className="text-[14px] text-center">
               <tr className="border-y-[1px]">
-                <th className="py-3 px-3 w-[45px] text-center">
-                  <input
-                    type="checkbox"
-                    className="op-checkbox op-checkbox-sm"
-                    title="Seleccionar todos los depurables de esta página"
-                    checked={
-                      selectableDocs.length > 0 &&
-                      selectableDocs.every((d) => selectedDocIds.includes(d.objectId))
-                    }
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        const allIds = Array.from(
-                          new Set([...selectedDocIds, ...selectableDocs.map((d) => d.objectId)])
-                        );
-                        setSelectedDocIds(allIds);
-                      } else {
-                        const pageIds = new Set(selectableDocs.map((d) => d.objectId));
-                        setSelectedDocIds(selectedDocIds.filter((id) => !pageIds.has(id)));
+                {isMultiSelectMode && (
+                  <th className="py-3 px-3 w-[45px] text-center">
+                    <input
+                      type="checkbox"
+                      className="op-checkbox op-checkbox-sm rounded"
+                      title="Seleccionar todos los eliminables de esta página"
+                      checked={
+                        selectableDocs.length > 0 &&
+                        selectableDocs.every((d) => selectedDocIds.includes(d.objectId))
                       }
-                    }}
-                  />
-                </th>
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          const allIds = Array.from(
+                            new Set([...selectedDocIds, ...selectableDocs.map((d) => d.objectId)])
+                          );
+                          setSelectedDocIds(allIds);
+                        } else {
+                          const pageIds = new Set(selectableDocs.map((d) => d.objectId));
+                          setSelectedDocIds(selectedDocIds.filter((id) => !pageIds.has(id)));
+                        }
+                      }}
+                    />
+                  </th>
+                )}
                 {props.heading?.map((item, i) => (
                   <th key={i} className="py-3 px-3">
                     {props.columnLabels?.[item] ||
@@ -1360,22 +1428,25 @@ const DocumentsReport = (props) => {
                     } border-y-[1px] `}
                     key={index}
                   >
-                    <td className="py-3 px-3 w-[45px] text-center">
-                      {checkCanPurge(item) ? (
-                        <input
-                          type="checkbox"
-                          className="op-checkbox op-checkbox-sm"
-                          checked={selectedDocIds.includes(item.objectId)}
-                          onChange={() => {
-                            setSelectedDocIds((prev) =>
-                              prev.includes(item.objectId)
-                                ? prev.filter((id) => id !== item.objectId)
-                                : [...prev, item.objectId]
-                            );
-                          }}
-                        />
-                      ) : null}
-                    </td>
+                    {isMultiSelectMode && (
+                      <td className="py-3 px-3 w-[45px] text-center">
+                        {checkCanPurge(item) ? (
+                          <input
+                            type="checkbox"
+                            className="op-checkbox op-checkbox-sm rounded"
+                            title="Seleccionar documento"
+                            checked={selectedDocIds.includes(item.objectId)}
+                            onChange={() => {
+                              setSelectedDocIds((prev) =>
+                                prev.includes(item.objectId)
+                                  ? prev.filter((id) => id !== item.objectId)
+                                  : [...prev, item.objectId]
+                              );
+                            }}
+                          />
+                        ) : null}
+                      </td>
+                    )}
                     {props?.heading?.map((col) => (
                       <RenderReportCell
                         key={col}
@@ -1701,34 +1772,27 @@ const DocumentsReport = (props) => {
                                 </div>
                               ) : (
                                 <div className="space-y-3">
-                                  <div className="text-base font-normal text-base-content">
-                                    ¿Estás seguro de que deseas depurar permanentemente el documento{" "}
+                                  <div className="text-sm font-normal text-slate-800">
+                                    ¿Seguro que deseas eliminar permanentemente el documento{" "}
                                     <strong>"{item?.Name || "sin título"}"</strong>?
                                   </div>
-                                  <div className="p-3 bg-error/10 border border-error/25 rounded-lg text-error text-xs md:text-sm">
-                                    <i className="fa-light fa-triangle-exclamation mr-1.5 font-bold"></i>
-                                    <strong>Acción IRREVERSIBLE:</strong> Los archivos físicos (PDF original, PDF firmado y certificados) se eliminarán definitivamente del almacenamiento del servidor.
+                                  <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-900 text-xs sm:text-sm">
+                                    <i className="fa-solid fa-triangle-exclamation text-red-600 mr-1.5"></i>
+                                    <strong>Acción irreversible:</strong> El documento y sus archivos PDF se eliminarán definitivamente del servidor.
                                   </div>
-                                  {item?.IsCompleted && (item?.Signers?.length > 1 || item?.Placeholders?.length > 1) && (
-                                    <div className="p-3 bg-warning/10 border border-warning/25 rounded-lg text-warning-content text-xs md:text-sm">
-                                      <i className="fa-light fa-users-slash mr-1.5 font-bold text-warning"></i>
-                                      <strong>Aviso a participantes:</strong> Este documento fue completado con otros firmantes. Al depurarlo, ellos ya no podrán descargar el archivo en la plataforma. Asegúrese de que ya dispongan de su copia firmada.
-                                    </div>
-                                  )}
-                                  <hr className="bg-[#ccc] mt-4" />
-                                  <div className="flex items-center justify-end mt-3 gap-2">
+                                  <div className="flex items-center justify-end pt-3 border-t border-slate-200 gap-2">
                                     <button
                                       onClick={handleClose}
-                                      className="op-btn op-btn-secondary"
+                                      className="op-btn op-btn-sm bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
                                     >
                                       Cancelar
                                     </button>
                                     <button
                                       onClick={() => handleDelete(item)}
-                                      className="op-btn op-btn-error text-white flex items-center gap-1.5"
+                                      className="op-btn op-btn-sm bg-red-600 hover:bg-red-700 text-white border-none flex items-center gap-1.5"
                                     >
                                       <i className="fa-light fa-trash-can-slash"></i>
-                                      <span>Sí, depurar definitivamente</span>
+                                      <span>Sí, eliminar</span>
                                     </button>
                                   </div>
                                 </div>
@@ -2248,29 +2312,29 @@ const DocumentsReport = (props) => {
         {isBatchPurgeModal && (
           <ModalUi
             isOpen
-            title="Depuración Definitiva por Lote"
+            title="Eliminar Documentos Seleccionados"
             handleClose={() => !isBatchPurging && setIsBatchPurgeModal(false)}
           >
             <div className="m-[20px] space-y-3">
-              <div className="text-base font-normal text-base-content">
-                ¿Estás seguro de que deseas depurar permanentemente los{" "}
-                <strong>{selectedDocIds.length}</strong> documentos seleccionados?
+              <div className="text-sm font-normal text-slate-800">
+                ¿Seguro que deseas eliminar permanentemente{" "}
+                <strong>
+                  {selectedDocIds.length === 1
+                    ? "el documento seleccionado"
+                    : `los ${selectedDocIds.length} documentos seleccionados`}
+                </strong>
+                ?
               </div>
-              <div className="p-3 bg-error/10 border border-error/25 rounded-lg text-error text-xs md:text-sm">
-                <i className="fa-light fa-triangle-exclamation mr-1.5 font-bold"></i>
-                <strong>Acción IRREVERSIBLE:</strong> Se eliminarán físicamente del servidor todos los archivos PDF originales, PDFs firmados y certificados de auditoría asociados a estos documentos.
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-900 text-xs sm:text-sm">
+                <i className="fa-solid fa-triangle-exclamation text-red-600 mr-1.5"></i>
+                <strong>Acción irreversible:</strong> Los registros y archivos PDF se eliminarán definitivamente del servidor.
               </div>
-              <div className="p-3 bg-warning/10 border border-warning/25 rounded-lg text-warning-content text-xs md:text-sm">
-                <i className="fa-light fa-users-slash mr-1.5 font-bold text-warning"></i>
-                <strong>Aviso a participantes:</strong> Los demás firmantes de estos documentos ya no podrán descargarlos de la plataforma. Asegúrese de que ya dispongan de su copia firmada.
-              </div>
-              <hr className="bg-[#ccc] mt-4" />
-              <div className="flex items-center justify-end mt-3 gap-2">
+              <div className="flex items-center justify-end pt-3 border-t border-slate-200 gap-2">
                 <button
                   type="button"
                   disabled={isBatchPurging}
                   onClick={() => setIsBatchPurgeModal(false)}
-                  className="op-btn op-btn-secondary"
+                  className="op-btn op-btn-sm bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
                 >
                   Cancelar
                 </button>
@@ -2278,14 +2342,18 @@ const DocumentsReport = (props) => {
                   type="button"
                   disabled={isBatchPurging}
                   onClick={handleBatchPurge}
-                  className="op-btn op-btn-error text-white flex items-center gap-1.5"
+                  className="op-btn op-btn-sm bg-red-600 hover:bg-red-700 text-white border-none flex items-center gap-1.5"
                 >
                   {isBatchPurging ? (
-                    <span>Depurando...</span>
+                    <span>Eliminando...</span>
                   ) : (
                     <>
                       <i className="fa-light fa-trash-can-slash"></i>
-                      <span>Sí, depurar {selectedDocIds.length} documentos</span>
+                      <span>
+                        {selectedDocIds.length === 1
+                          ? "Sí, eliminar 1 documento"
+                          : `Sí, eliminar ${selectedDocIds.length} documentos`}
+                      </span>
                     </>
                   )}
                 </button>
