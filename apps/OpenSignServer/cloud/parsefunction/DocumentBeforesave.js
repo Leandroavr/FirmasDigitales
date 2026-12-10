@@ -1,5 +1,6 @@
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH } from '../../Utils.js';
 import { setDocumentCount } from '../../utils/CountUtils.js';
+import { generateNextDocumentCode } from './platformConfig.js';
 
 async function DocumentBeforesave(request) {
   if (!request.original) {
@@ -25,6 +26,13 @@ async function DocumentBeforesave(request) {
     const reminderCount = TimeToCompleteDays / RemindOnceInEvery;
     if (AutoReminder && reminderCount > 15) {
       throw new Parse.Error(Parse.Error.INVALID_QUERY, 'only 15 reminder allowed');
+    }
+
+    if (request?.object?.get('Type') !== 'Folder' && !request?.object?.get('documentCode')) {
+      const generatedCode = await generateNextDocumentCode(request?.object?.get('DocumentType'));
+      if (generatedCode) {
+        request.object.set('documentCode', generatedCode);
+      }
     }
   }
   try {

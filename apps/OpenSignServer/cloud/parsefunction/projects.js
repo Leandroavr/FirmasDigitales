@@ -6,6 +6,7 @@ import {
   notifyProjectMembersAdded,
   notifyProjectDocumentAdded,
 } from './projectNotifications.js';
+import { generateNextProjectCode } from './platformConfig.js';
 
 async function getAuthenticatedUser(request) {
   const sessionToken = request.headers['sessiontoken'] || request.headers['x-parse-session-token'];
@@ -89,7 +90,11 @@ export async function createProject(request) {
   const project = new Project();
 
   project.set('name', name.trim());
-  project.set('contractNumber', contractNumber ? contractNumber.trim() : '');
+  let finalContractNumber = contractNumber ? contractNumber.trim() : '';
+  if (!finalContractNumber) {
+    finalContractNumber = await generateNextProjectCode();
+  }
+  project.set('contractNumber', finalContractNumber);
   project.set('counterparty', counterparty ? counterparty.trim() : '');
   project.set('description', description ? description.trim() : '');
   project.set('status', 'In_Progress');
