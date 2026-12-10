@@ -161,26 +161,15 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Código / Nº Contrato</label>
+              <label className="block text-sm font-medium mb-1">Contraparte / Tercero</label>
               <input
                 type="text"
-                className="op-input op-input-bordered w-full op-input-sm bg-base-200/70 text-slate-500 font-mono cursor-not-allowed"
-                value={projectToEdit ? contractNumber : "Generado automáticamente por el sistema"}
-                readOnly
-                disabled
+                className="op-input op-input-bordered w-full op-input-sm"
+                placeholder="Ej: Empresa ABC S.A."
+                value={counterparty}
+                onChange={(e) => setCounterparty(e.target.value)}
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Contraparte / Tercero</label>
-            <input
-              type="text"
-              className="op-input op-input-bordered w-full op-input-sm"
-              placeholder="Ej: Empresa ABC S.A."
-              value={counterparty}
-              onChange={(e) => setCounterparty(e.target.value)}
-            />
           </div>
 
           <div>
