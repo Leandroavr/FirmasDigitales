@@ -7,6 +7,9 @@ export const DEFAULT_PLATFORM_CONFIG = {
   primaryColor: '#0b3c6d',
   senderName: 'Firma Digital Brascuba',
   publicUrl: process.env.PUBLIC_URL || 'http://localhost:3000',
+  logoUrl: '',
+  faviconUrl: '',
+  loginImageUrl: '',
   defaultExpirationDays: 15,
   defaultReminderDays: 5,
   projectCodeConfig: {
@@ -152,6 +155,9 @@ export async function updatePlatformConfig(request) {
     primaryColor,
     senderName,
     publicUrl,
+    logoUrl,
+    faviconUrl,
+    loginImageUrl,
     defaultExpirationDays,
     defaultReminderDays,
     projectCodeConfig,
@@ -171,6 +177,9 @@ export async function updatePlatformConfig(request) {
   if (primaryColor !== undefined) configObj.set('primaryColor', String(primaryColor).trim() || '#0b3c6d');
   if (senderName !== undefined) configObj.set('senderName', String(senderName).trim() || DEFAULT_PLATFORM_CONFIG.senderName);
   if (publicUrl !== undefined) configObj.set('publicUrl', String(publicUrl).trim());
+  if (logoUrl !== undefined) configObj.set('logoUrl', String(logoUrl || '').trim());
+  if (faviconUrl !== undefined) configObj.set('faviconUrl', String(faviconUrl || '').trim());
+  if (loginImageUrl !== undefined) configObj.set('loginImageUrl', String(loginImageUrl || '').trim());
   if (defaultExpirationDays !== undefined) configObj.set('defaultExpirationDays', Math.max(1, parseInt(defaultExpirationDays, 10) || 15));
   if (defaultReminderDays !== undefined) configObj.set('defaultReminderDays', Math.max(1, parseInt(defaultReminderDays, 10) || 5));
   if (projectCodeConfig && typeof projectCodeConfig === 'object') configObj.set('projectCodeConfig', projectCodeConfig);

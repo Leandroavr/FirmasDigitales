@@ -21,10 +21,11 @@ import {
 import Loader from "../primitives/Loader";
 import { useTranslation } from "react-i18next";
 import { startUserSession, validateSessionOnStartup, endUserSession } from "../utils/sessionManager";
+import { usePlatformConfig } from "../context/PlatformConfigContext";
 
 function Login() {
-  const appName =
-    "OpenSign™";
+  const { platformConfig, refreshPlatformConfig } = usePlatformConfig();
+  const appName = platformConfig?.platformName || "OpenSign™";
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,6 +108,7 @@ function Login() {
       setImage(appInfo?.applogo || undefined);
     }
     dispatch(fetchAppInfo());
+    refreshPlatformConfig();
 
     // Validar si la sesión sigue activa (inactividad < 30min y navegador no cerrado)
     const isSessionValid = validateSessionOnStartup();
@@ -505,15 +507,19 @@ function Login() {
                 <div className="lg:col-span-6 xl:col-span-6">
                   {/* Logo e Identidad Corporativa */}
                   <div className="flex items-center gap-3 mb-6 sm:mb-8">
-                    {image && (
+                    {(platformConfig?.logoUrl || image) && (
                       <img
-                        src={image}
+                        src={platformConfig?.logoUrl || image}
                         className="object-contain h-10 sm:h-12 max-w-[180px]"
-                        alt="Logo Brascuba"
+                        alt={platformConfig?.platformName || "Logo"}
                       />
                     )}
                     <span className="font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-                      Firma Digital <span className="text-[#002b6b]">Brascuba</span>
+                      {platformConfig?.platformName || (
+                        <>
+                          Firma Digital <span className="text-[#002b6b]">Brascuba</span>
+                        </>
+                      )}
                     </span>
                   </div>
 
@@ -642,12 +648,12 @@ function Login() {
                   </form>
                 </div>
 
-                {/* Columna Derecha: Ilustración Brascuba */}
+                {/* Columna Derecha: Ilustración Corporativa */}
                 <div className="hidden lg:flex lg:col-span-6 xl:col-span-6 justify-center items-center p-2 sm:p-4">
                   <div className="w-full max-w-[500px]">
                     <img
-                      src={login_img}
-                      alt="Firma Digital Brascuba"
+                      src={platformConfig?.loginImageUrl || login_img}
+                      alt={platformConfig?.platformName || "Firma Digital"}
                       className="w-full h-auto object-contain rounded-xl"
                     />
                   </div>

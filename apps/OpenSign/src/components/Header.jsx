@@ -16,8 +16,10 @@ import { useDispatch } from "react-redux";
 import { toggleSidebar } from "../redux/reducers/sidebarReducer";
 import { sessionStatus } from "../redux/reducers/userReducer";
 import { endUserSession } from "../utils/sessionManager";
+import { usePlatformConfig } from "../context/PlatformConfigContext";
 
 const Header = ({ isConsole, setIsLoggingOut }) => {
+  const { platformConfig } = usePlatformConfig();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { width } = useWindowSize();
@@ -146,19 +148,20 @@ const Header = ({ isConsole, setIsLoggingOut }) => {
             onClick={() => navigate("/dashboard/35KBoSgoAK")}
             className="flex items-center gap-2.5 h-[30px] md:h-[40px] w-auto overflow-hidden cursor-pointer select-none"
           >
-            {applogo && (
+            {(platformConfig?.logoUrl || applogo) && (
               <img
-                className="object-contain h-full w-auto"
+                className="object-contain h-full w-auto max-w-[140px]"
                 src={
-                      isDarkTheme
-                      ? "/static/js/assets/images/logo-dark.png"
-                      : applogo
+                  platformConfig?.logoUrl ||
+                  (isDarkTheme
+                    ? "/static/js/assets/images/logo-dark.png"
+                    : applogo)
                 }
                 alt="logo"
               />
             )}
             <span className="font-semibold text-base md:text-xl text-base-content tracking-tight">
-              Firma Digital Brascuba
+              {platformConfig?.platformName || "Firma Digital Brascuba"}
             </span>
           </div>
         </div>

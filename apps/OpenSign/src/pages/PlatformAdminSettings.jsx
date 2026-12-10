@@ -16,7 +16,7 @@ const TABS = [
 ];
 
 export default function PlatformAdminSettings() {
-  const { platformConfig, refreshPlatformConfig } = usePlatformConfig();
+  const { platformConfig, refreshPlatformConfig, applyBrandTheme } = usePlatformConfig();
   const [activeTab, setActiveTab] = useState("brand");
   const [form, setForm] = useState(null);
   const [sequences, setSequences] = useState([]);
@@ -66,6 +66,9 @@ export default function PlatformAdminSettings() {
         primaryColor: form.primaryColor,
         senderName: form.senderName,
         publicUrl: form.publicUrl,
+        logoUrl: form.logoUrl || "",
+        faviconUrl: form.faviconUrl || "",
+        loginImageUrl: form.loginImageUrl || "",
         defaultExpirationDays: form.defaultExpirationDays,
         defaultReminderDays: form.defaultReminderDays,
         projectCodeConfig: form.projectCodeConfig,
@@ -102,6 +105,55 @@ export default function PlatformAdminSettings() {
     } finally {
       setSavingSeqKey(null);
     }
+  };
+
+  const handleImageUpload = (field, file, maxDim = 512) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      showFeedback("error", "El archivo seleccionado debe ser una imagen (PNG, JPG, SVG, WEBP o ICO).");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      showFeedback("error", "La imagen no puede superar los 2 MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result;
+      if (typeof dataUrl !== "string") return;
+
+      // Mantener SVG o ICO sin rasterizar
+      if (file.type === "image/svg+xml" || file.type === "image/x-icon" || file.type === "image/vnd.microsoft.icon") {
+        setForm((prev) => {
+          const updated = { ...prev, [field]: dataUrl };
+          if (field === "faviconUrl" || field === "logoUrl") applyBrandTheme(updated);
+          return updated;
+        });
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const outputType = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+        const optimized = canvas.toDataURL(outputType, 0.88);
+        setForm((prev) => {
+          const updated = { ...prev, [field]: optimized };
+          if (field === "faviconUrl" || field === "logoUrl") applyBrandTheme(updated);
+          return updated;
+        });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
   // Document Types helpers
@@ -281,15 +333,34 @@ export default function PlatformAdminSettings() {
                   type="color"
                   className="h-8 w-12 rounded border border-base-300 cursor-pointer"
                   value={form.primaryColor || "#0b3c6d"}
-                  onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                  onChange={(e) => {
+                    const color = e.target.value;
+                    setForm((prev) => {
+                      const next = { ...prev, primaryColor: color };
+                      applyBrandTheme(next);
+                      return next;
+                    });
+                  }}
                 />
                 <input
                   type="text"
                   className="op-input op-input-bordered op-input-sm flex-1 font-mono"
                   value={form.primaryColor || "#0b3c6d"}
-                  onChange={(e) => setForm({ ...form, primaryColor: e.target.value })}
+                  onChange={(e) => {
+                    const color = e.target.value;
+                    setForm((prev) => {
+                      const next = { ...prev, primaryColor: color };
+                      if (/^#[0-9a-fA-F]{6}$/.test(color.trim())) {
+                        applyBrandTheme(next);
+                      }
+                      return next;
+                    });
+                  }}
                 />
               </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Se aplica en botones principales, pestañas activas y correos.
+              </p>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -302,6 +373,139 @@ export default function PlatformAdminSettings() {
                 onChange={(e) => setForm({ ...form, publicUrl: e.target.value })}
                 placeholder="https://firmas.miempresa.com"
               />
+            </div>
+
+            {/* Imágenes de Marca: Logo, Favicon y Foto de Login */}
+            <div className="md:col-span-2 pt-3 border-t border-base-200">
+              <h3 className="font-semibold text-sm text-slate-800 mb-3">
+                Identidad Visual (Logos e Imagen de Inicio de Sesión)
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Logo Header */}
+                <div className="rounded-xl border border-base-300 p-3 bg-base-200/40 flex flex-col justify-between gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Logo Principal (Barra superior y Login)
+                    </label>
+                    <p className="text-[11px] text-slate-500 mb-2">
+                      Se muestra en la esquina superior izquierda y en la cabecera del login.
+                    </p>
+                    <div className="h-20 rounded-lg bg-white border border-base-300 flex items-center justify-center p-2 overflow-hidden">
+                      {form.logoUrl ? (
+                        <img src={form.logoUrl} alt="Logo" className="max-h-full max-w-full object-contain" />
+                      ) : (
+                        <span className="text-xs text-slate-400">Logo predeterminado</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="op-btn op-btn-xs op-btn-primary text-white cursor-pointer">
+                      <i className="fa-light fa-upload mr-1"></i> Subir Logo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload("logoUrl", e.target.files?.[0], 420)}
+                      />
+                    </label>
+                    {form.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...form, logoUrl: "" };
+                          setForm(next);
+                          applyBrandTheme(next);
+                        }}
+                        className="op-btn op-btn-xs op-btn-ghost text-red-600"
+                      >
+                        Restaurar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Favicon */}
+                <div className="rounded-xl border border-base-300 p-3 bg-base-200/40 flex flex-col justify-between gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Icono de Pestaña / URL (Favicon)
+                    </label>
+                    <p className="text-[11px] text-slate-500 mb-2">
+                      Icono pequeño en la pestaña del navegador. Si está vacío, usará el Logo Principal.
+                    </p>
+                    <div className="h-20 rounded-lg bg-white border border-base-300 flex items-center justify-center p-2 overflow-hidden">
+                      {form.faviconUrl ? (
+                        <img src={form.faviconUrl} alt="Favicon" className="h-10 w-10 object-contain" />
+                      ) : (
+                        <span className="text-xs text-slate-400">Predeterminado / Logo</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="op-btn op-btn-xs op-btn-primary text-white cursor-pointer">
+                      <i className="fa-light fa-upload mr-1"></i> Subir Icono
+                      <input
+                        type="file"
+                        accept="image/png,image/x-icon,image/svg+xml,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload("faviconUrl", e.target.files?.[0], 128)}
+                      />
+                    </label>
+                    {form.faviconUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...form, faviconUrl: "" };
+                          setForm(next);
+                          applyBrandTheme(next);
+                        }}
+                        className="op-btn op-btn-xs op-btn-ghost text-red-600"
+                      >
+                        Restaurar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Foto Login */}
+                <div className="rounded-xl border border-base-300 p-3 bg-base-200/40 flex flex-col justify-between gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Imagen de Pantalla de Login
+                    </label>
+                    <p className="text-[11px] text-slate-500 mb-2">
+                      Ilustración o fotografía mostrada junto al formulario de inicio de sesión.
+                    </p>
+                    <div className="h-20 rounded-lg bg-white border border-base-300 flex items-center justify-center p-1 overflow-hidden">
+                      {form.loginImageUrl ? (
+                        <img src={form.loginImageUrl} alt="Login" className="max-h-full max-w-full object-contain rounded" />
+                      ) : (
+                        <span className="text-xs text-slate-400">Imagen predeterminada</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="op-btn op-btn-xs op-btn-primary text-white cursor-pointer">
+                      <i className="fa-light fa-upload mr-1"></i> Subir Foto
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload("loginImageUrl", e.target.files?.[0], 960)}
+                      />
+                    </label>
+                    {form.loginImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, loginImageUrl: "" })}
+                        className="op-btn op-btn-xs op-btn-ghost text-red-600"
+                      >
+                        Restaurar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
