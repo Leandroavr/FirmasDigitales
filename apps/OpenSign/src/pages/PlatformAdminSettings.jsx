@@ -10,7 +10,7 @@ import Loader from "../primitives/Loader";
 const TABS = [
   { id: "brand", label: "Identidad y Marca", icon: "fa-light fa-palette" },
   { id: "docTypes", label: "Tipos de Documentos", icon: "fa-light fa-file-lines" },
-  { id: "projectCats", label: "Categorías de Proyectos", icon: "fa-light fa-folder-tree" },
+  { id: "projectCats", label: "Tipos y Categorías de Proyectos", icon: "fa-light fa-folder-tree" },
   { id: "sequences", label: "Prefijos y Consecutivos", icon: "fa-light fa-hashtag" },
   { id: "operations", label: "Operación y Correos", icon: "fa-light fa-bell" }
 ];
@@ -24,6 +24,7 @@ export default function PlatformAdminSettings() {
   const [saving, setSaving] = useState(false);
   const [savingSeqKey, setSavingSeqKey] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [confirmModal, setConfirmModal] = useState(null); // { title, message, confirmLabel, onConfirm }
 
   useEffect(() => {
     setForm(JSON.parse(JSON.stringify(platformConfig)));
@@ -56,8 +57,7 @@ export default function PlatformAdminSettings() {
     }
   };
 
-  const handleSaveConfig = async (e) => {
-    e?.preventDefault?.();
+  const executeSaveConfig = async () => {
     if (!form) return;
     setSaving(true);
     try {
@@ -72,6 +72,7 @@ export default function PlatformAdminSettings() {
         defaultExpirationDays: form.defaultExpirationDays,
         defaultReminderDays: form.defaultReminderDays,
         projectCodeConfig: form.projectCodeConfig,
+        projectTypes: form.projectTypes,
         documentTypes: form.documentTypes,
         projectCategories: form.projectCategories,
         notifications: form.notifications
@@ -91,20 +92,50 @@ export default function PlatformAdminSettings() {
     }
   };
 
-  const handleUpdateSequence = async (seqItem) => {
+  const handleSaveConfig = (e) => {
+    e?.preventDefault?.();
+    if (!form) return;
+    setConfirmModal({
+      title: "Guardar configuración",
+      message: "¿Confirmas aplicar estos cambios en toda la plataforma?",
+      confirmLabel: "Confirmar y guardar",
+      onConfirm: executeSaveConfig
+    });
+  };
+
+  const executeUpdateSequence = async (seqItem, overrideLastNumber = null) => {
+    const targetVal = overrideLastNumber !== null ? overrideLastNumber : seqItem.lastNumber;
     setSavingSeqKey(seqItem.seqKey);
     try {
       await updateSequenceApi({
         seqKey: seqItem.seqKey,
-        lastNumber: seqItem.lastNumber
+        lastNumber: targetVal
       });
-      showFeedback("success", `Consecutivo "${seqItem.seqKey}" actualizado a ${seqItem.lastNumber}.`);
+      showFeedback("success", `Consecutivo "${seqItem.seqKey}" actualizado a ${targetVal}.`);
       loadSequences();
     } catch (err) {
       showFeedback("error", err?.response?.data?.error || "Error al actualizar consecutivo.");
     } finally {
       setSavingSeqKey(null);
     }
+  };
+
+  const handleUpdateSequence = (seqItem) => {
+    setConfirmModal({
+      title: "Ajustar consecutivo",
+      message: `¿Confirmas fijar el último número de "${seqItem.seqKey}" en ${seqItem.lastNumber}?`,
+      confirmLabel: "Confirmar ajuste",
+      onConfirm: () => executeUpdateSequence(seqItem)
+    });
+  };
+
+  const handleResetSequence = (seqItem) => {
+    setConfirmModal({
+      title: "Reiniciar secuencia",
+      message: `¿Confirmas reiniciar a 0 el contador de "${seqItem.seqKey}"? El próximo código volverá a 1.`,
+      confirmLabel: "Reiniciar a 0",
+      onConfirm: () => executeUpdateSequence(seqItem, 0)
+    });
   };
 
   const handleImageUpload = (field, file, maxDim = 512) => {
@@ -176,6 +207,7 @@ export default function PlatformAdminSettings() {
           digits: 2,
           format: "{PREFIX}{NUM}",
           resetYearly: false,
+          numberingEnabled: true,
           active: true
         }
       ]
@@ -183,10 +215,57 @@ export default function PlatformAdminSettings() {
   };
 
   const removeDocType = (index) => {
+    const item = form?.documentTypes?.[index];
+    setConfirmModal({
+      title: "Quitar tipo de documento",
+      message: `¿Confirmas quitar "${item?.name || "este tipo"}" del catálogo?`,
+      confirmLabel: "Quitar",
+      onConfirm: () =>
+        setForm((prev) => ({
+          ...prev,
+          documentTypes: (prev.documentTypes || []).filter((_, i) => i !== index)
+        }))
+    });
+  };
+
+  // Project Types helpers
+  const updateProjType = (index, field, value) => {
+    setForm((prev) => {
+      const next = [...(prev.projectTypes || [])];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, projectTypes: next };
+    });
+  };
+
+  const addProjType = () => {
     setForm((prev) => ({
       ...prev,
-      documentTypes: (prev.documentTypes || []).filter((_, i) => i !== index)
+      projectTypes: [
+        ...(prev.projectTypes || []),
+        {
+          name: "Nuevo tipo de proyecto",
+          prefix: "PRJ",
+          digits: 2,
+          format: "{PREFIX}{NUM}-{YEAR}",
+          resetYearly: true,
+          active: true
+        }
+      ]
     }));
+  };
+
+  const removeProjType = (index) => {
+    const item = form?.projectTypes?.[index];
+    setConfirmModal({
+      title: "Quitar tipo de proyecto",
+      message: `¿Confirmas quitar el tipo de proyecto "${item?.name || "este tipo"}"?`,
+      confirmLabel: "Quitar",
+      onConfirm: () =>
+        setForm((prev) => ({
+          ...prev,
+          projectTypes: (prev.projectTypes || []).filter((_, i) => i !== index)
+        }))
+    });
   };
 
   // Project Categories helpers
@@ -203,16 +282,23 @@ export default function PlatformAdminSettings() {
       ...prev,
       projectCategories: [
         ...(prev.projectCategories || []),
-        { name: "Nueva categoría", isChecklistRequired: false, active: true }
+        { name: "Nueva categoría", prefix: "CAT", isChecklistRequired: false, active: true }
       ]
     }));
   };
 
   const removeProjCat = (index) => {
-    setForm((prev) => ({
-      ...prev,
-      projectCategories: (prev.projectCategories || []).filter((_, i) => i !== index)
-    }));
+    const item = form?.projectCategories?.[index];
+    setConfirmModal({
+      title: "Quitar categoría",
+      message: `¿Confirmas quitar la categoría "${item?.name || "esta categoría"}"?`,
+      confirmLabel: "Quitar",
+      onConfirm: () =>
+        setForm((prev) => ({
+          ...prev,
+          projectCategories: (prev.projectCategories || []).filter((_, i) => i !== index)
+        }))
+    });
   };
 
   if (!form) {
@@ -538,8 +624,9 @@ export default function PlatformAdminSettings() {
                     <th>Prefijo</th>
                     <th>Dígitos</th>
                     <th>Formato</th>
-                    <th>Reinicio Anual</th>
-                    <th>Activo</th>
+                    <th className="text-center">Numeración</th>
+                    <th className="text-center">Reinicio Anual</th>
+                    <th className="text-center">Activo</th>
                     <th className="text-right">Quitar</th>
                   </tr>
                 </thead>
@@ -549,7 +636,7 @@ export default function PlatformAdminSettings() {
                       <td>
                         <input
                           type="text"
-                          className="op-input op-input-bordered op-input-xs w-full min-w-[200px]"
+                          className="op-input op-input-bordered op-input-xs w-full min-w-[180px]"
                           value={dt.name}
                           onChange={(e) => updateDocType(idx, "name", e.target.value)}
                         />
@@ -574,7 +661,8 @@ export default function PlatformAdminSettings() {
                           type="number"
                           min={1}
                           max={6}
-                          className="op-input op-input-bordered op-input-xs w-16"
+                          disabled={dt.numberingEnabled === false}
+                          className="op-input op-input-bordered op-input-xs w-16 disabled:opacity-40"
                           value={dt.digits ?? 2}
                           onChange={(e) =>
                             updateDocType(idx, "digits", parseInt(e.target.value, 10) || 2)
@@ -587,15 +675,26 @@ export default function PlatformAdminSettings() {
                           value={dt.format || "{PREFIX}{NUM}"}
                           onChange={(e) => updateDocType(idx, "format", e.target.value)}
                         >
-                          <option value="{PREFIX}{NUM}">{`{PREFIX}{NUM} (ej. CRT01)`}</option>
-                          <option value="{PREFIX}-{NUM}">{`{PREFIX}-{NUM} (ej. CRT-01)`}</option>
-                          <option value="{PREFIX}-{YEAR}-{NUM}">{`{PREFIX}-{YEAR}-{NUM} (ej. CRT-2026-01)`}</option>
+                          <option value="{PREFIX}{NUM}">{`PRE## (ej. CRT01)`}</option>
+                          <option value="{PREFIX}-{NUM}">{`PRE-## (ej. CRT-01)`}</option>
+                          <option value="{PREFIX}{NUM}-{YEAR}">{`PRE##-yy (ej. CRT01-26)`}</option>
+                          <option value="{PREFIX}-{YEAR}-{NUM}">{`PRE-yy-## (ej. CRT-26-01)`}</option>
                         </select>
                       </td>
                       <td className="text-center">
                         <input
                           type="checkbox"
+                          title="Activar o pausar secuencia numérica para este tipo"
                           className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                          checked={dt.numberingEnabled !== false}
+                          onChange={(e) => updateDocType(idx, "numberingEnabled", e.target.checked)}
+                        />
+                      </td>
+                      <td className="text-center">
+                        <input
+                          type="checkbox"
+                          disabled={dt.numberingEnabled === false}
+                          className="op-checkbox op-checkbox-xs op-checkbox-primary disabled:opacity-40"
                           checked={Boolean(dt.resetYearly)}
                           onChange={(e) => updateDocType(idx, "resetYearly", e.target.checked)}
                         />
@@ -627,241 +726,291 @@ export default function PlatformAdminSettings() {
         )}
 
         {activeTab === "projectCats" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-base text-slate-800">
-                  Categorías de Documentos en Proyectos
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Controla las categorías disponibles al subir documentos a un expediente y cuáles forman parte del checklist visual.
-                </p>
+          <div className="space-y-8">
+            {/* Tipos de Proyectos (con numeración obligatoria) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-bold text-base text-slate-800">
+                    Tipos de Proyectos y Prefijos (Numeración Obligatoria)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Define los tipos de expedientes que se pueden crear y su formato de código automático (ej. CTR02-26).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addProjType}
+                  className="op-btn op-btn-sm op-btn-primary text-white gap-1"
+                >
+                  <i className="fa-light fa-plus"></i> Agregar Tipo
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={addProjCat}
-                className="op-btn op-btn-sm op-btn-primary text-white gap-1"
-              >
-                <i className="fa-light fa-plus"></i> Agregar Categoría
-              </button>
+
+              <div className="overflow-x-auto">
+                <table className="op-table op-table-zebra w-full">
+                  <thead>
+                    <tr className="bg-base-200/70 text-slate-700">
+                      <th>Nombre del Tipo de Proyecto</th>
+                      <th>Prefijo</th>
+                      <th>Dígitos</th>
+                      <th>Formato</th>
+                      <th className="text-center">Reinicio Anual</th>
+                      <th className="text-center">Activo</th>
+                      <th className="text-right">Quitar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(form.projectTypes || []).map((pt, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <input
+                            type="text"
+                            className="op-input op-input-bordered op-input-xs w-full min-w-[180px]"
+                            value={pt.name}
+                            onChange={(e) => updateProjType(idx, "name", e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
+                            value={pt.prefix}
+                            maxLength={8}
+                            onChange={(e) =>
+                              updateProjType(
+                                idx,
+                                "prefix",
+                                e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={1}
+                            max={6}
+                            className="op-input op-input-bordered op-input-xs w-16"
+                            value={pt.digits ?? 2}
+                            onChange={(e) =>
+                              updateProjType(idx, "digits", parseInt(e.target.value, 10) || 2)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <select
+                            className="op-select op-select-bordered op-select-xs"
+                            value={pt.format || "{PREFIX}{NUM}-{YEAR}"}
+                            onChange={(e) => updateProjType(idx, "format", e.target.value)}
+                          >
+                            <option value="{PREFIX}{NUM}-{YEAR}">{`PRE##-yy (ej. CTR02-26)`}</option>
+                            <option value="{PREFIX}-{YEAR}-{NUM}">{`PRE-yy-## (ej. CTR-26-02)`}</option>
+                            <option value="{PREFIX}{NUM}">{`PRE## (ej. CTR02)`}</option>
+                            <option value="{PREFIX}-{NUM}">{`PRE-## (ej. CTR-02)`}</option>
+                          </select>
+                        </td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                            checked={pt.resetYearly !== false}
+                            onChange={(e) => updateProjType(idx, "resetYearly", e.target.checked)}
+                          />
+                        </td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                            checked={pt.active !== false}
+                            onChange={(e) => updateProjType(idx, "active", e.target.checked)}
+                          />
+                        </td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => removeProjType(idx)}
+                            className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
+                            title="Eliminar tipo de proyecto"
+                          >
+                            <i className="fa-light fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="op-table op-table-zebra w-full">
-                <thead>
-                  <tr className="bg-base-200/70 text-slate-700">
-                    <th>Nombre de la Categoría</th>
-                    <th className="text-center">Incluir en Checklist de Cobertura</th>
-                    <th className="text-center">Activa</th>
-                    <th className="text-right">Quitar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(form.projectCategories || []).map((cat, idx) => (
-                    <tr key={idx}>
-                      <td>
-                        <input
-                          type="text"
-                          className="op-input op-input-bordered op-input-xs w-full max-w-sm"
-                          value={cat.name}
-                          onChange={(e) => updateProjCat(idx, "name", e.target.value)}
-                        />
-                      </td>
-                      <td className="text-center">
-                        <input
-                          type="checkbox"
-                          className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                          checked={Boolean(cat.isChecklistRequired)}
-                          onChange={(e) =>
-                            updateProjCat(idx, "isChecklistRequired", e.target.checked)
-                          }
-                        />
-                      </td>
-                      <td className="text-center">
-                        <input
-                          type="checkbox"
-                          className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                          checked={cat.active !== false}
-                          onChange={(e) => updateProjCat(idx, "active", e.target.checked)}
-                        />
-                      </td>
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          onClick={() => removeProjCat(idx)}
-                          className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
-                          title="Eliminar categoría"
-                        >
-                          <i className="fa-light fa-trash"></i>
-                        </button>
-                      </td>
+            {/* Categorías de Documentos en Proyectos (sin numeración, código = PROY-PRE) */}
+            <div className="space-y-3 pt-4 border-t border-base-200">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-bold text-base text-slate-800">
+                    Categorías de Documentos en Proyectos
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Los documentos dentro de un proyecto no llevan numeración propia; su código combina el proyecto y el prefijo de categoría (ej. CTR02-26-MC).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addProjCat}
+                  className="op-btn op-btn-sm op-btn-primary text-white gap-1"
+                >
+                  <i className="fa-light fa-plus"></i> Agregar Categoría
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="op-table op-table-zebra w-full">
+                  <thead>
+                    <tr className="bg-base-200/70 text-slate-700">
+                      <th>Nombre de la Categoría</th>
+                      <th>Prefijo</th>
+                      <th className="text-center">Incluir en Checklist</th>
+                      <th className="text-center">Activa</th>
+                      <th className="text-right">Quitar</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(form.projectCategories || []).map((cat, idx) => (
+                      <tr key={idx}>
+                        <td>
+                          <input
+                            type="text"
+                            className="op-input op-input-bordered op-input-xs w-full max-w-sm"
+                            value={cat.name}
+                            onChange={(e) => updateProjCat(idx, "name", e.target.value)}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
+                            value={cat.prefix || ""}
+                            maxLength={8}
+                            placeholder="CP"
+                            onChange={(e) =>
+                              updateProjCat(
+                                idx,
+                                "prefix",
+                                e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                            checked={Boolean(cat.isChecklistRequired)}
+                            onChange={(e) =>
+                              updateProjCat(idx, "isChecklistRequired", e.target.checked)
+                            }
+                          />
+                        </td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                            checked={cat.active !== false}
+                            onChange={(e) => updateProjCat(idx, "active", e.target.checked)}
+                          />
+                        </td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => removeProjCat(idx)}
+                            className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
+                            title="Eliminar categoría"
+                          >
+                            <i className="fa-light fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === "sequences" && (
-          <div className="space-y-5">
-            {/* Configuración de Prefijo automático para Proyectos */}
-            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-sm text-slate-800">
-                    Autogeneración de Código en Proyectos
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Si al crear un proyecto se deja vacío el Nº de Contrato, se asignará automáticamente el siguiente consecutivo.
-                  </p>
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                    checked={form.projectCodeConfig?.enabled !== false}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        projectCodeConfig: { ...form.projectCodeConfig, enabled: e.target.checked }
-                      })
-                    }
-                  />
-                  <span>Habilitado</span>
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-medium mb-1">Prefijo</label>
-                  <input
-                    type="text"
-                    className="op-input op-input-bordered op-input-xs w-full font-mono uppercase"
-                    value={form.projectCodeConfig?.prefix || "PRJ"}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        projectCodeConfig: {
-                          ...form.projectCodeConfig,
-                          prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                        }
-                      })
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Dígitos</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={6}
-                    className="op-input op-input-bordered op-input-xs w-full"
-                    value={form.projectCodeConfig?.digits ?? 3}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        projectCodeConfig: {
-                          ...form.projectCodeConfig,
-                          digits: parseInt(e.target.value, 10) || 3
-                        }
-                      })
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Formato</label>
-                  <select
-                    className="op-select op-select-bordered op-select-xs w-full"
-                    value={form.projectCodeConfig?.format || "{PREFIX}-{YEAR}-{NUM}"}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        projectCodeConfig: { ...form.projectCodeConfig, format: e.target.value }
-                      })
-                    }
-                  >
-                    <option value="{PREFIX}-{YEAR}-{NUM}">{`{PREFIX}-{YEAR}-{NUM}`}</option>
-                    <option value="{PREFIX}{NUM}">{`{PREFIX}{NUM}`}</option>
-                    <option value="{PREFIX}-{NUM}">{`{PREFIX}-{NUM}`}</option>
-                  </select>
-                </div>
-                <div className="flex items-end pb-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs">
-                    <input
-                      type="checkbox"
-                      className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                      checked={Boolean(form.projectCodeConfig?.resetYearly)}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          projectCodeConfig: {
-                            ...form.projectCodeConfig,
-                            resetYearly: e.target.checked
-                          }
-                        })
-                      }
-                    />
-                    <span>Reiniciar cada año</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Tabla de contadores actuales en BD */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-bold text-sm text-slate-800">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base text-slate-800">
                   Contadores Actuales en Base de Datos
                 </h3>
-                <button
-                  type="button"
-                  onClick={loadSequences}
-                  className="op-btn op-btn-xs op-btn-ghost text-slate-600 gap-1"
-                >
-                  <i className="fa-light fa-rotate"></i> Actualizar
-                </button>
+                <p className="text-xs text-slate-500">
+                  Administra los consecutivos de proyectos y tipos de documentos. Si desactivas la numeración de un tipo, su contador queda en pausa y continúa por donde estaba al reactivarla.
+                </p>
               </div>
-              {loadingSeqs ? (
-                <p className="text-xs text-slate-500 py-4">Cargando consecutivos...</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="op-table op-table-zebra w-full">
-                    <thead>
-                      <tr className="bg-base-200/70 text-slate-700">
-                        <th>Concepto</th>
-                        <th>Clave Interna</th>
-                        <th>Próximo Código</th>
-                        <th>Último Nº Usado</th>
-                        <th className="text-right">Ajustar</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sequences.map((seq, idx) => (
-                        <tr key={seq.seqKey + idx}>
-                          <td className="font-medium text-sm">{seq.label}</td>
-                          <td className="font-mono text-xs text-slate-500">{seq.seqKey}</td>
-                          <td>
-                            <span className="inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                              {seq.nextPreview}
-                            </span>
-                          </td>
-                          <td>
-                            <input
-                              type="number"
-                              min={0}
-                              className="op-input op-input-bordered op-input-xs w-24 font-mono"
-                              value={seq.lastNumber}
-                              onChange={(e) => {
-                                const val = parseInt(e.target.value, 10) || 0;
-                                setSequences((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, lastNumber: val } : item
-                                  )
-                                );
-                              }}
-                            />
-                          </td>
-                          <td className="text-right">
+              <button
+                type="button"
+                onClick={loadSequences}
+                className="op-btn op-btn-xs op-btn-ghost text-slate-600 gap-1"
+              >
+                <i className="fa-light fa-rotate"></i> Actualizar
+              </button>
+            </div>
+            {loadingSeqs ? (
+              <p className="text-xs text-slate-500 py-4">Cargando consecutivos...</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="op-table op-table-zebra w-full">
+                  <thead>
+                    <tr className="bg-base-200/70 text-slate-700">
+                      <th>Concepto</th>
+                      <th>Clave Interna</th>
+                      <th>Estado</th>
+                      <th>Próximo Código</th>
+                      <th>Último Nº Usado</th>
+                      <th className="text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sequences.map((seq, idx) => (
+                      <tr key={seq.seqKey + idx}>
+                        <td className="font-medium text-sm">{seq.label}</td>
+                        <td className="font-mono text-xs text-slate-500">{seq.seqKey}</td>
+                        <td>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                              seq.numberingEnabled !== false
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {seq.numberingEnabled !== false ? "Activa" : "Pausada"}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded font-mono text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
+                            {seq.nextPreview}
+                          </span>
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            className="op-input op-input-bordered op-input-xs w-24 font-mono"
+                            value={seq.lastNumber}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 0;
+                              setSequences((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, lastNumber: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               disabled={savingSeqKey === seq.seqKey}
@@ -870,14 +1019,23 @@ export default function PlatformAdminSettings() {
                             >
                               {savingSeqKey === seq.seqKey ? "..." : "Fijar Nº"}
                             </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+                            <button
+                              type="button"
+                              disabled={savingSeqKey === seq.seqKey}
+                              onClick={() => handleResetSequence(seq)}
+                              className="op-btn op-btn-xs bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white"
+                              title="Reiniciar secuencia a 0"
+                            >
+                              Reiniciar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
@@ -969,6 +1127,36 @@ export default function PlatformAdminSettings() {
           </div>
         )}
       </div>
+
+      {/* Modal de Doble Confirmación para Cambios */}
+      {confirmModal && (
+        <div className="op-modal op-modal-open">
+          <div className="op-modal-box max-w-sm">
+            <h3 className="font-bold text-base text-slate-800">{confirmModal.title}</h3>
+            <p className="py-3 text-sm text-slate-600">{confirmModal.message}</p>
+            <div className="op-modal-action mt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="op-btn op-btn-sm op-btn-ghost text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = confirmModal.onConfirm;
+                  setConfirmModal(null);
+                  if (fn) await fn();
+                }}
+                className="op-btn op-btn-sm op-btn-primary text-white"
+              >
+                {confirmModal.confirmLabel || "Confirmar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -15,25 +15,29 @@ export const DEFAULT_CLIENT_PLATFORM_CONFIG = {
     enabled: true,
     prefix: "PRJ",
     digits: 3,
-    format: "{PREFIX}-{YEAR}-{NUM}",
+    format: "{PREFIX}{NUM}-{YEAR}",
     resetYearly: true
   },
+  projectTypes: [
+    { name: "Contrato", prefix: "CTR", digits: 2, format: "{PREFIX}{NUM}-{YEAR}", resetYearly: true, active: true },
+    { name: "Proyecto General", prefix: "PRJ", digits: 3, format: "{PREFIX}{NUM}-{YEAR}", resetYearly: true, active: true }
+  ],
   documentTypes: [
-    { name: "Contrato internacional", prefix: "CRT", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Contrato de prestación de servicios", prefix: "CPS", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Acuerdo de confidencialidad (NDA)", prefix: "NDA", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Poder notarial / Carta poder", prefix: "POD", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Acta de entrega y recepción", prefix: "ACT", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Memorando / Resolución", prefix: "RES", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true },
-    { name: "Otro", prefix: "DOC", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, active: true }
+    { name: "Contrato internacional", prefix: "CRT", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Contrato de prestación de servicios", prefix: "CPS", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Acuerdo de confidencialidad (NDA)", prefix: "NDA", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Poder notarial / Carta poder", prefix: "POD", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Acta de entrega y recepción", prefix: "ACT", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Memorando / Resolución", prefix: "RES", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
+    { name: "Otro", prefix: "DOC", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true }
   ],
   projectCategories: [
-    { name: "Contrato Principal", isChecklistRequired: true, active: true },
-    { name: "Anexo / Suplemento", isChecklistRequired: true, active: true },
-    { name: "Dictamen Jurídico", isChecklistRequired: true, active: true },
-    { name: "Aval Financiero", isChecklistRequired: true, active: true },
-    { name: "Ficha de Cliente / Proveedor", isChecklistRequired: true, active: true },
-    { name: "Otro Soporte", isChecklistRequired: false, active: true }
+    { name: "Contrato Principal", prefix: "CP", isChecklistRequired: true, active: true },
+    { name: "Anexo / Suplemento", prefix: "ANX", isChecklistRequired: true, active: true },
+    { name: "Dictamen Jurídico", prefix: "DJ", isChecklistRequired: true, active: true },
+    { name: "Aval Financiero", prefix: "AF", isChecklistRequired: true, active: true },
+    { name: "Ficha de Cliente / Proveedor", prefix: "FCP", isChecklistRequired: true, active: true },
+    { name: "Otro Soporte", prefix: "OTR", isChecklistRequired: false, active: true }
   ],
   notifications: {
     projectMemberAdded: true,
@@ -135,6 +139,10 @@ export function PlatformConfigProvider({ children }) {
             Array.isArray(res.documentTypes) && res.documentTypes.length > 0
               ? res.documentTypes
               : DEFAULT_CLIENT_PLATFORM_CONFIG.documentTypes,
+          projectTypes:
+            Array.isArray(res.projectTypes) && res.projectTypes.length > 0
+              ? res.projectTypes
+              : DEFAULT_CLIENT_PLATFORM_CONFIG.projectTypes,
           projectCategories:
             Array.isArray(res.projectCategories) && res.projectCategories.length > 0
               ? res.projectCategories

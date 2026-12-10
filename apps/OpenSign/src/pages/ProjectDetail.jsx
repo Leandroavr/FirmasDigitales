@@ -47,6 +47,10 @@ export default function ProjectDetail() {
       ? activeCategories.map((c) => c.name)
       : [...FALLBACK_STANDARD_CATEGORIES, "Otro Soporte"];
 
+  const activeDocTypes = (platformConfig?.documentTypes || []).filter((dt) => dt.active !== false);
+  const [unlinkDocType, setUnlinkDocType] = useState(
+    activeDocTypes[0]?.name || "Contrato internacional"
+  );
   const [project, setProject] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -154,7 +158,11 @@ export default function ProjectDetail() {
         await purgeDocumentApi(doc.objectId);
         showFeedback("success", `Documento "${doc.Name || "Sin título"}" eliminado definitivamente.`);
       } else {
-        await assignDocumentToProjectApi({ documentId: doc.objectId, projectId: null });
+        await assignDocumentToProjectApi({
+          documentId: doc.objectId,
+          projectId: null,
+          documentType: doc.previousDocumentType ? undefined : unlinkDocType
+        });
         showFeedback("success", `Documento "${doc.Name || "Sin título"}" desasociado del proyecto.`);
       }
       setDocConfirmModal(null);
@@ -1013,15 +1021,48 @@ export default function ProjectDetail() {
                 </p>
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
-                <p>
-                  ¿Desasociar <strong>"{docConfirmModal.doc?.Name || "Sin título"}"</strong> de este
-                  proyecto?
-                </p>
-                <p>
-                  El documento no se eliminará; permanecerá disponible en la plataforma como documento
-                  independiente.
-                </p>
+              <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+                  <p>
+                    ¿Desasociar <strong>"{docConfirmModal.doc?.Name || "Sin título"}"</strong> de este
+                    proyecto?
+                  </p>
+                  {docConfirmModal.doc?.previousDocumentType ? (
+                    <p>
+                      El documento recuperará su tipo estándar anterior (
+                      <strong>{docConfirmModal.doc.previousDocumentType}</strong>) y su código
+                      correspondiente.
+                    </p>
+                  ) : (
+                    <p>
+                      Como este documento se creó dentro del proyecto, debes asignarle un Tipo de
+                      Documento estándar para moverlo fuera del expediente.
+                    </p>
+                  )}
+                </div>
+
+                {!docConfirmModal.doc?.previousDocumentType && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Tipo de Documento Estándar <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      className="op-select op-select-bordered op-select-sm w-full text-slate-700"
+                      value={unlinkDocType}
+                      onChange={(e) => setUnlinkDocType(e.target.value)}
+                    >
+                      {activeDocTypes.length > 0 ? (
+                        activeDocTypes.map((dt) => (
+                          <option key={dt.name} value={dt.name}>
+                            {dt.name} {dt.prefix ? `(${dt.prefix})` : ""}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="Contrato internacional">Contrato internacional</option>
+                      )}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 

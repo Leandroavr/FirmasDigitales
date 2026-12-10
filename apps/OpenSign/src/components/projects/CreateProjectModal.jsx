@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { createProjectApi, updateProjectApi, getProjectUsersApi } from "../../constant/Utils";
+import { usePlatformConfig } from "../../context/PlatformConfigContext";
 
 export default function CreateProjectModal({ isOpen, onClose, onSuccess, projectToEdit = null }) {
+  const { platformConfig } = usePlatformConfig();
+  const activeProjectTypes = (platformConfig?.projectTypes || []).filter((pt) => pt.active !== false);
+  const defaultProjType = activeProjectTypes[0]?.name || "Contrato";
+
   const [name, setName] = useState("");
+  const [projectType, setProjectType] = useState(defaultProjType);
   const [contractNumber, setContractNumber] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [description, setDescription] = useState("");
@@ -17,12 +23,14 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
     if (isOpen) {
       if (projectToEdit) {
         setName(projectToEdit.name || "");
+        setProjectType(projectToEdit.projectType || defaultProjType);
         setContractNumber(projectToEdit.contractNumber || "");
         setCounterparty(projectToEdit.counterparty || "");
         setDescription(projectToEdit.description || "");
         setSelectedMembers((projectToEdit.members || []).map((m) => m.objectId));
       } else {
         setName("");
+        setProjectType(defaultProjType);
         setContractNumber("");
         setCounterparty("");
         setDescription("");
@@ -64,6 +72,7 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
     try {
       const payload = {
         name,
+        projectType,
         contractNumber,
         counterparty,
         description,
@@ -134,25 +143,45 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
+              <label className="block text-sm font-medium mb-1">Tipo de Proyecto</label>
+              <select
+                className="op-select op-select-bordered w-full op-select-sm"
+                value={projectType}
+                onChange={(e) => setProjectType(e.target.value)}
+                disabled={Boolean(projectToEdit)}
+              >
+                {activeProjectTypes.length > 0 ? (
+                  activeProjectTypes.map((pt) => (
+                    <option key={pt.name} value={pt.name}>
+                      {pt.name} ({pt.prefix})
+                    </option>
+                  ))
+                ) : (
+                  <option value="Contrato">Contrato (CTR)</option>
+                )}
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium mb-1">Código / Nº Contrato</label>
               <input
                 type="text"
                 className="op-input op-input-bordered w-full op-input-sm"
-                placeholder="Ej: CTR-2026-089"
+                placeholder="Dejar vacío para autogenerar"
                 value={contractNumber}
                 onChange={(e) => setContractNumber(e.target.value)}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Contraparte / Tercero</label>
-              <input
-                type="text"
-                className="op-input op-input-bordered w-full op-input-sm"
-                placeholder="Ej: Empresa ABC S.A."
-                value={counterparty}
-                onChange={(e) => setCounterparty(e.target.value)}
-              />
-            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1">Contraparte / Tercero</label>
+            <input
+              type="text"
+              className="op-input op-input-bordered w-full op-input-sm"
+              placeholder="Ej: Empresa ABC S.A."
+              value={counterparty}
+              onChange={(e) => setCounterparty(e.target.value)}
+            />
           </div>
 
           <div>

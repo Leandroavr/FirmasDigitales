@@ -1,6 +1,6 @@
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH } from '../../Utils.js';
 import { setDocumentCount } from '../../utils/CountUtils.js';
-import { generateNextDocumentCode } from './platformConfig.js';
+import { generateNextDocumentCode, buildProjectDocumentCode } from './platformConfig.js';
 
 async function DocumentBeforesave(request) {
   if (!request.original) {
@@ -28,10 +28,32 @@ async function DocumentBeforesave(request) {
       throw new Parse.Error(Parse.Error.INVALID_QUERY, 'only 15 reminder allowed');
     }
 
-    if (request?.object?.get('Type') !== 'Folder' && !request?.object?.get('documentCode')) {
-      const generatedCode = await generateNextDocumentCode(request?.object?.get('DocumentType'));
-      if (generatedCode) {
-        request.object.set('documentCode', generatedCode);
+    if (request?.object?.get('Type') !== 'Folder') {
+      const projPtr = request?.object?.get('project');
+      if (projPtr?.id) {
+        // Documentos ligados a proyecto no usan DocumentType estándar
+        request.object.unset('DocumentType');
+        if (!request?.object?.get('documentCode')) {
+          try {
+            const proj = await new Parse.Query('contracts_Project')
+              .select(['contractNumber'])
+              .get(projPtr.id, { useMasterKey: true });
+            const projDocCode = await buildProjectDocumentCode({
+              projectContractNumber: proj?.get('contractNumber') || '',
+              categoryName: request?.object?.get('documentCategory') || '',
+            });
+            if (projDocCode) {
+              request.object.set('documentCode', projDocCode);
+            }
+          } catch (projErr) {
+            console.warn('[DocumentBeforesave] Error calculando código de documento de proyecto:', projErr?.message);
+          }
+        }
+      } else if (!request?.object?.get('documentCode')) {
+        const generatedCode = await generateNextDocumentCode(request?.object?.get('DocumentType'));
+        if (generatedCode) {
+          request.object.set('documentCode', generatedCode);
+        }
       }
     }
   }

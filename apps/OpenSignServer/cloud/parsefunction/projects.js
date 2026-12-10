@@ -6,7 +6,11 @@ import {
   notifyProjectMembersAdded,
   notifyProjectDocumentAdded,
 } from './projectNotifications.js';
-import { generateNextProjectCode } from './platformConfig.js';
+import {
+  generateNextProjectCode,
+  generateNextDocumentCode,
+  buildProjectDocumentCode,
+} from './platformConfig.js';
 
 async function getAuthenticatedUser(request) {
   const sessionToken = request.headers['sessiontoken'] || request.headers['x-parse-session-token'];
@@ -80,7 +84,7 @@ export async function getProjectUsers(request) {
 
 export async function createProject(request) {
   const user = await getAuthenticatedUser(request);
-  const { name, contractNumber, counterparty, description, members } = request.params;
+  const { name, contractNumber, projectType, counterparty, description, members } = request.params;
 
   if (!name || !name.trim()) {
     throw new Parse.Error(Parse.Error.VALIDATION_ERROR, 'El nombre del proyecto es obligatorio.');
@@ -90,9 +94,12 @@ export async function createProject(request) {
   const project = new Project();
 
   project.set('name', name.trim());
+  if (projectType) {
+    project.set('projectType', String(projectType).trim());
+  }
   let finalContractNumber = contractNumber ? contractNumber.trim() : '';
   if (!finalContractNumber) {
-    finalContractNumber = await generateNextProjectCode();
+    finalContractNumber = await generateNextProjectCode(projectType || '');
   }
   project.set('contractNumber', finalContractNumber);
   project.set('counterparty', counterparty ? counterparty.trim() : '');
@@ -571,7 +578,7 @@ export async function getUnassignedDocuments(request) {
 
 export async function assignDocumentToProject(request) {
   const user = await getAuthenticatedUser(request);
-  const { documentId, projectId, documentCategory } = request.params;
+  const { documentId, projectId, documentCategory, documentType } = request.params;
 
   if (!documentId) {
     throw new Parse.Error(Parse.Error.VALIDATION_ERROR, 'documentId es requerido.');
@@ -612,13 +619,38 @@ export async function assignDocumentToProject(request) {
       throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'No eres colaborador de este proyecto.');
     }
 
+    // Guardar el tipo y código previo si venía de documentos estándar
+    if (!currentProjPtr?.id) {
+      const prevDocType = doc.get('DocumentType');
+      const prevDocCode = doc.get('documentCode');
+      if (prevDocType) {
+        doc.set('previousDocumentType', prevDocType);
+      }
+      if (prevDocCode) {
+        doc.set('previousDocumentCode', prevDocCode);
+      }
+    }
+
     doc.set('project', {
       __type: 'Pointer',
       className: 'contracts_Project',
       objectId: projectId,
     });
     doc.unset('Folder');
-    if (documentCategory) doc.set('documentCategory', documentCategory);
+    doc.unset('DocumentType');
+    const finalCat = documentCategory || doc.get('documentCategory') || 'Contrato Principal';
+    doc.set('documentCategory', finalCat);
+
+    const projDocCode = await buildProjectDocumentCode({
+      projectContractNumber: targetProj.get('contractNumber') || '',
+      categoryName: finalCat,
+    });
+    if (projDocCode) {
+      doc.set('documentCode', projDocCode);
+    } else {
+      doc.unset('documentCode');
+    }
+
     await doc.save(null, { useMasterKey: true });
     notifyProjectDocumentAdded({
       doc,
@@ -627,8 +659,34 @@ export async function assignDocumentToProject(request) {
     }).catch(() => {});
     return { success: true };
   } else {
+    const prevType = doc.get('previousDocumentType');
+    const prevCode = doc.get('previousDocumentCode');
+    const finalDocType = prevType || (documentType ? String(documentType).trim() : '');
+
+    if (!finalDocType) {
+      throw new Parse.Error(
+        Parse.Error.VALIDATION_ERROR,
+        'Este documento no tenía tipo estándar previo. Debes seleccionar un Tipo de Documento para desvincularlo.'
+      );
+    }
+
     doc.unset('project');
     doc.unset('documentCategory');
+    doc.unset('previousDocumentType');
+    doc.unset('previousDocumentCode');
+    doc.set('DocumentType', finalDocType);
+
+    if (prevType && prevCode) {
+      doc.set('documentCode', prevCode);
+    } else {
+      const generatedCode = await generateNextDocumentCode(finalDocType);
+      if (generatedCode) {
+        doc.set('documentCode', generatedCode);
+      } else {
+        doc.unset('documentCode');
+      }
+    }
+
     await doc.save(null, { useMasterKey: true });
     return { success: true };
   }

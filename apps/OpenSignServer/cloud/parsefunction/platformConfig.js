@@ -16,25 +16,29 @@ export const DEFAULT_PLATFORM_CONFIG = {
     enabled: true,
     prefix: 'PRJ',
     digits: 3,
-    format: '{PREFIX}-{YEAR}-{NUM}',
+    format: '{PREFIX}{NUM}-{YEAR}',
     resetYearly: true,
   },
+  projectTypes: [
+    { name: 'Contrato', prefix: 'CTR', digits: 2, format: '{PREFIX}{NUM}-{YEAR}', resetYearly: true, active: true },
+    { name: 'Proyecto General', prefix: 'PRJ', digits: 3, format: '{PREFIX}{NUM}-{YEAR}', resetYearly: true, active: true },
+  ],
   documentTypes: [
-    { name: 'Contrato internacional', prefix: 'CRT', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Contrato de prestación de servicios', prefix: 'CPS', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Acuerdo de confidencialidad (NDA)', prefix: 'NDA', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Poder notarial / Carta poder', prefix: 'POD', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Acta de entrega y recepción', prefix: 'ACT', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Memorando / Resolución', prefix: 'RES', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
-    { name: 'Otro', prefix: 'DOC', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, active: true },
+    { name: 'Contrato internacional', prefix: 'CRT', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Contrato de prestación de servicios', prefix: 'CPS', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Acuerdo de confidencialidad (NDA)', prefix: 'NDA', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Poder notarial / Carta poder', prefix: 'POD', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Acta de entrega y recepción', prefix: 'ACT', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Memorando / Resolución', prefix: 'RES', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
+    { name: 'Otro', prefix: 'DOC', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
   ],
   projectCategories: [
-    { name: 'Contrato Principal', isChecklistRequired: true, active: true },
-    { name: 'Anexo / Suplemento', isChecklistRequired: true, active: true },
-    { name: 'Dictamen Jurídico', isChecklistRequired: true, active: true },
-    { name: 'Aval Financiero', isChecklistRequired: true, active: true },
-    { name: 'Ficha de Cliente / Proveedor', isChecklistRequired: true, active: true },
-    { name: 'Otro Soporte', isChecklistRequired: false, active: true },
+    { name: 'Contrato Principal', prefix: 'CP', isChecklistRequired: true, active: true },
+    { name: 'Anexo / Suplemento', prefix: 'ANX', isChecklistRequired: true, active: true },
+    { name: 'Dictamen Jurídico', prefix: 'DJ', isChecklistRequired: true, active: true },
+    { name: 'Aval Financiero', prefix: 'AF', isChecklistRequired: true, active: true },
+    { name: 'Ficha de Cliente / Proveedor', prefix: 'FCP', isChecklistRequired: true, active: true },
+    { name: 'Otro Soporte', prefix: 'OTR', isChecklistRequired: false, active: true },
   ],
   notifications: {
     projectMemberAdded: true,
@@ -126,6 +130,10 @@ export async function getPlatformConfigInternal() {
           Array.isArray(json.documentTypes) && json.documentTypes.length > 0
             ? json.documentTypes
             : DEFAULT_PLATFORM_CONFIG.documentTypes,
+        projectTypes:
+          Array.isArray(json.projectTypes) && json.projectTypes.length > 0
+            ? json.projectTypes
+            : DEFAULT_PLATFORM_CONFIG.projectTypes,
         projectCategories:
           Array.isArray(json.projectCategories) && json.projectCategories.length > 0
             ? json.projectCategories
@@ -161,6 +169,7 @@ export async function updatePlatformConfig(request) {
     defaultExpirationDays,
     defaultReminderDays,
     projectCodeConfig,
+    projectTypes,
     documentTypes,
     projectCategories,
     notifications,
@@ -183,6 +192,7 @@ export async function updatePlatformConfig(request) {
   if (defaultExpirationDays !== undefined) configObj.set('defaultExpirationDays', Math.max(1, parseInt(defaultExpirationDays, 10) || 15));
   if (defaultReminderDays !== undefined) configObj.set('defaultReminderDays', Math.max(1, parseInt(defaultReminderDays, 10) || 5));
   if (projectCodeConfig && typeof projectCodeConfig === 'object') configObj.set('projectCodeConfig', projectCodeConfig);
+  if (Array.isArray(projectTypes)) configObj.set('projectTypes', projectTypes);
   if (Array.isArray(documentTypes)) configObj.set('documentTypes', documentTypes);
   if (Array.isArray(projectCategories)) configObj.set('projectCategories', projectCategories);
   if (notifications && typeof notifications === 'object') configObj.set('notifications', notifications);
@@ -210,7 +220,15 @@ function buildSequenceKey(prefix, resetYearly) {
 
 function formatSequenceCode({ prefix, num, digits = 2, format = '{PREFIX}{NUM}' }) {
   const cleanPrefix = (prefix || 'DOC').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'DOC';
-  const year = String(new Date().getFullYear());
+  const year = String(new Date().getFullYear()).slice(-2);
+  if (num === null || num === undefined) {
+    return (format || '{PREFIX}')
+      .replace(/\{PREFIX\}/g, cleanPrefix)
+      .replace(/\{YEAR\}/g, year)
+      .replace(/\{NUM\}/g, '')
+      .replace(/--+/g, '-')
+      .replace(/^-+|-+$/g, '') || cleanPrefix;
+  }
   const padded = String(num).padStart(Math.max(1, parseInt(digits, 10) || 2), '0');
   return (format || '{PREFIX}{NUM}')
     .replace(/\{PREFIX\}/g, cleanPrefix)
@@ -243,12 +261,22 @@ async function incrementAtomicSequence({ prefix, digits, format, resetYearly }) 
 
 export async function generateNextDocumentCode(documentType) {
   try {
+    if (!documentType) return null;
     const cfg = await getPlatformConfigInternal();
     const list = cfg.documentTypes || [];
     const matched =
       list.find((dt) => dt.name?.toLowerCase() === (documentType || '').toLowerCase()) ||
       list.find((dt) => dt.name === 'Otro') ||
-      { prefix: 'DOC', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false };
+      { prefix: 'DOC', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true };
+
+    if (matched.numberingEnabled === false) {
+      return formatSequenceCode({
+        prefix: matched.prefix || 'DOC',
+        num: null,
+        digits: matched.digits || 2,
+        format: matched.format || '{PREFIX}{NUM}',
+      });
+    }
 
     return await incrementAtomicSequence({
       prefix: matched.prefix || 'DOC',
@@ -262,19 +290,44 @@ export async function generateNextDocumentCode(documentType) {
   }
 }
 
-export async function generateNextProjectCode() {
+export async function generateNextProjectCode(projectTypeName = '') {
   try {
     const cfg = await getPlatformConfigInternal();
-    const pCfg = cfg.projectCodeConfig || DEFAULT_PLATFORM_CONFIG.projectCodeConfig;
-    if (pCfg.enabled === false) return '';
+    const pTypes = (cfg.projectTypes || []).filter((pt) => pt.active !== false);
+    const matched =
+      (projectTypeName
+        ? pTypes.find((pt) => pt.name?.toLowerCase() === projectTypeName.toLowerCase())
+        : null) ||
+      pTypes[0] ||
+      cfg.projectCodeConfig ||
+      DEFAULT_PLATFORM_CONFIG.projectCodeConfig;
+
     return await incrementAtomicSequence({
-      prefix: pCfg.prefix || 'PRJ',
-      digits: pCfg.digits || 3,
-      format: pCfg.format || '{PREFIX}-{YEAR}-{NUM}',
-      resetYearly: Boolean(pCfg.resetYearly),
+      prefix: matched.prefix || 'CTR',
+      digits: matched.digits || 2,
+      format: matched.format || '{PREFIX}{NUM}-{YEAR}',
+      resetYearly: matched.resetYearly !== false,
     });
   } catch (err) {
     console.warn('[PlatformConfig] Error generando projectCode:', err?.message);
+    return '';
+  }
+}
+
+export async function buildProjectDocumentCode({ projectContractNumber = '', categoryName = '' }) {
+  try {
+    const cfg = await getPlatformConfigInternal();
+    const cats = cfg.projectCategories || DEFAULT_PLATFORM_CONFIG.projectCategories;
+    const matched = cats.find(
+      (c) => c.name?.toLowerCase() === (categoryName || '').trim().toLowerCase()
+    );
+    const catPrefix = (matched?.prefix || 'DOC')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '') || 'DOC';
+    const projCode = (projectContractNumber || '').trim();
+    return projCode ? `${projCode}-${catPrefix}` : catPrefix;
+  } catch (err) {
+    console.warn('[PlatformConfig] Error generando código de documento en proyecto:', err?.message);
     return '';
   }
 }
@@ -292,39 +345,46 @@ export async function getSequences(request) {
   });
 
   const items = [];
-  const pCfg = cfg.projectCodeConfig || DEFAULT_PLATFORM_CONFIG.projectCodeConfig;
-  const projKey = buildSequenceKey(pCfg.prefix || 'PRJ', Boolean(pCfg.resetYearly));
-  const projLast = seqMap[projKey] || 0;
-  items.push({
-    seqKey: projKey,
-    label: 'Proyectos / Expedientes',
-    prefix: pCfg.prefix || 'PRJ',
-    digits: pCfg.digits || 3,
-    format: pCfg.format || '{PREFIX}-{YEAR}-{NUM}',
-    resetYearly: Boolean(pCfg.resetYearly),
-    lastNumber: projLast,
-    nextPreview: formatSequenceCode({
-      prefix: pCfg.prefix || 'PRJ',
-      num: projLast + 1,
-      digits: pCfg.digits || 3,
-      format: pCfg.format || '{PREFIX}-{YEAR}-{NUM}',
-    }),
+  const pTypes = cfg.projectTypes || DEFAULT_PLATFORM_CONFIG.projectTypes;
+  pTypes.forEach((pt) => {
+    const key = buildSequenceKey(pt.prefix || 'CTR', Boolean(pt.resetYearly));
+    const last = seqMap[key] || 0;
+    items.push({
+      seqKey: key,
+      group: 'project',
+      label: `Proyecto: ${pt.name}`,
+      prefix: pt.prefix || 'CTR',
+      digits: pt.digits || 2,
+      format: pt.format || '{PREFIX}{NUM}-{YEAR}',
+      resetYearly: Boolean(pt.resetYearly),
+      numberingEnabled: true,
+      lastNumber: last,
+      nextPreview: formatSequenceCode({
+        prefix: pt.prefix || 'CTR',
+        num: last + 1,
+        digits: pt.digits || 2,
+        format: pt.format || '{PREFIX}{NUM}-{YEAR}',
+      }),
+    });
   });
 
   (cfg.documentTypes || []).forEach((dt) => {
     const key = buildSequenceKey(dt.prefix || 'DOC', Boolean(dt.resetYearly));
     const last = seqMap[key] || 0;
+    const numEnabled = dt.numberingEnabled !== false;
     items.push({
       seqKey: key,
+      group: 'document',
       label: dt.name,
       prefix: dt.prefix || 'DOC',
       digits: dt.digits || 2,
       format: dt.format || '{PREFIX}{NUM}',
       resetYearly: Boolean(dt.resetYearly),
+      numberingEnabled: numEnabled,
       lastNumber: last,
       nextPreview: formatSequenceCode({
         prefix: dt.prefix || 'DOC',
-        num: last + 1,
+        num: numEnabled ? last + 1 : null,
         digits: dt.digits || 2,
         format: dt.format || '{PREFIX}{NUM}',
       }),
