@@ -1,4 +1,5 @@
 import sendSystemMail from './sendSystemMail.js';
+import { buildProjectInfoEmailRows } from './projectNotifications.js';
 
 const COMPLETION_ACTIVITIES = ['Signed', 'Approved'];
 
@@ -26,7 +27,7 @@ export async function runExpirationJob() {
     docQuery.notEqualTo('IsDeclined', true);
     docQuery.notEqualTo('IsArchive', true);
     docQuery.exists('ExpiryDate');
-    docQuery.include('ExtUserPtr.TenantId,Placeholders.signerPtr,Signers');
+    docQuery.include('ExtUserPtr.TenantId,Placeholders.signerPtr,Signers,project');
     docQuery.limit(500);
 
     const activeDocs = await docQuery.find({ useMasterKey: true });
@@ -139,6 +140,7 @@ export async function runExpirationJob() {
               "<div style='font-size:11px;font-weight:700;color:#b45309;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #fde68a;padding-bottom:5px;'>Plazo de Firma</div>" +
               "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
               `<tr><td style='padding:5px 0;width:130px;font-weight:600;color:#64748b;'>Documento:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+              buildProjectInfoEmailRows(doc, basePublicUrl) +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Solicitado por:</td><td style='padding:5px 0;color:#334155;'>${creatorName}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha de expiración:</td><td style='padding:5px 0;color:#b45309;font-weight:700;'>${localExpireDate} (3 días restantes)</td></tr>` +
               "</table></div>" +
@@ -187,6 +189,7 @@ export async function runExpirationJob() {
               "<div style='font-size:11px;font-weight:700;color:#c2410c;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #fed7aa;padding-bottom:5px;'>Atención Requerida</div>" +
               "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
               `<tr><td style='padding:5px 0;width:130px;font-weight:600;color:#64748b;'>Documento:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+              buildProjectInfoEmailRows(doc, basePublicUrl) +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Solicitado por:</td><td style='padding:5px 0;color:#334155;'>${creatorName}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha de expiración:</td><td style='padding:5px 0;color:#ea580c;font-weight:700;'>${localExpireDate} (2 días restantes)</td></tr>` +
               "</table></div>" +
@@ -235,6 +238,7 @@ export async function runExpirationJob() {
               "<div style='font-size:11px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #fecaca;padding-bottom:5px;'>Vencimiento Inminente</div>" +
               "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
               `<tr><td style='padding:5px 0;width:130px;font-weight:600;color:#64748b;'>Documento:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+              buildProjectInfoEmailRows(doc, basePublicUrl) +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Solicitado por:</td><td style='padding:5px 0;color:#334155;'>${creatorName}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha de expiración:</td><td style='padding:5px 0;color:#dc2626;font-weight:700;'>${localExpireDate} (Mañana)</td></tr>` +
               "</table></div>" +
@@ -285,6 +289,7 @@ export async function runExpirationJob() {
               "<div style='font-size:11px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #fecaca;padding-bottom:5px;'>Resumen de Expiración</div>" +
               "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
               `<tr><td style='padding:5px 0;width:130px;font-weight:600;color:#64748b;'>Documento:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+              buildProjectInfoEmailRows(doc, basePublicUrl) +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha límite:</td><td style='padding:5px 0;color:#991b1b;font-weight:600;'>${localExpireDate}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;vertical-align:top;'>Firmas no completadas:</td><td style='padding:5px 0;color:#991b1b;'>Se le venció el tiempo de firmar a: ${pendingListStr}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Estado final:</td><td style='padding:5px 0;font-weight:700;color:#991b1b;'>Expirado y cerrado</td></tr>` +
@@ -330,6 +335,7 @@ export async function runExpirationJob() {
               "<div style='font-size:11px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #fecaca;padding-bottom:5px;'>Información del Documento</div>" +
               "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
               `<tr><td style='padding:5px 0;width:130px;font-weight:600;color:#64748b;'>Documento:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+              buildProjectInfoEmailRows(doc, basePublicUrl) +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Solicitado por:</td><td style='padding:5px 0;color:#334155;'>${creatorName}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha de expiración:</td><td style='padding:5px 0;color:#991b1b;font-weight:600;'>${localExpireDate}</td></tr>` +
               `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;vertical-align:top;'>Firmas pendientes:</td><td style='padding:5px 0;color:#991b1b;'>${pendingListStr}</td></tr>` +

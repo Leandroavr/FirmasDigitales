@@ -2,6 +2,10 @@ import axios from 'axios';
 import { cloudServerUrl, serverAppId } from '../../Utils.js';
 import { isUserAdmin } from '../adminHelper.js';
 import deleteDocumentPermanent from './deleteDocumentPermanent.js';
+import {
+  notifyProjectMembersAdded,
+  notifyProjectDocumentAdded,
+} from './projectNotifications.js';
 
 async function getAuthenticatedUser(request) {
   const sessionToken = request.headers['sessiontoken'] || request.headers['x-parse-session-token'];
@@ -112,6 +116,11 @@ export async function createProject(request) {
   );
 
   const saved = await project.save(null, { useMasterKey: true });
+  notifyProjectMembersAdded({
+    project: saved,
+    addedUserIds: memberIds,
+    actorUserId: user.objectId,
+  }).catch(() => {});
   return saved.toJSON();
 }
 
@@ -455,9 +464,12 @@ export async function updateProject(request) {
   if (description !== undefined) project.set('description', description.trim());
   if (status !== undefined) project.set('status', status);
 
+  let newlyAddedMembers = [];
   if (Array.isArray(members)) {
+    const prevMemberIds = new Set((project.get('members') || []).map((m) => m.id));
     const ownerId = project.get('CreatedBy')?.id || user.objectId;
     const memberIds = [...new Set([ownerId, ...members.filter(Boolean)])];
+    newlyAddedMembers = memberIds.filter((id) => !prevMemberIds.has(id));
     project.set(
       'members',
       memberIds.map((id) => ({
@@ -469,6 +481,13 @@ export async function updateProject(request) {
   }
 
   const saved = await project.save(null, { useMasterKey: true });
+  if (newlyAddedMembers.length > 0) {
+    notifyProjectMembersAdded({
+      project: saved,
+      addedUserIds: newlyAddedMembers,
+      actorUserId: user.objectId,
+    }).catch(() => {});
+  }
   return saved.toJSON();
 }
 
@@ -578,7 +597,6 @@ export async function assignDocumentToProject(request) {
   if (projectId) {
     // Validar que el usuario tenga acceso al proyecto destino
     const targetProj = await new Parse.Query('contracts_Project')
-      .select(['CreatedBy', 'members'])
       .get(projectId, { useMasterKey: true });
     if (!targetProj) {
       throw new Parse.Error(Parse.Error.OBJECT_NOT_FOUND, 'Proyecto destino no encontrado.');
@@ -596,11 +614,17 @@ export async function assignDocumentToProject(request) {
     });
     doc.unset('Folder');
     if (documentCategory) doc.set('documentCategory', documentCategory);
+    await doc.save(null, { useMasterKey: true });
+    notifyProjectDocumentAdded({
+      doc,
+      project: targetProj,
+      actorUserId: user.objectId,
+    }).catch(() => {});
+    return { success: true };
   } else {
     doc.unset('project');
     doc.unset('documentCategory');
+    await doc.save(null, { useMasterKey: true });
+    return { success: true };
   }
-
-  await doc.save(null, { useMasterKey: true });
-  return { success: true };
 }

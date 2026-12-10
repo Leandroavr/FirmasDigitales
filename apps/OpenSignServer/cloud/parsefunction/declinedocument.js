@@ -1,5 +1,16 @@
 import { appName } from '../../Utils.js';
 import sendSystemMail from './sendSystemMail.js';
+import { getProjectEmailMeta } from './projectNotifications.js';
+
+function getProjectMetaRows(doc) {
+  const meta = getProjectEmailMeta(doc);
+  if (!meta.hasProject) return [];
+  const rows = [{ label: 'Proyecto', value: meta.projectLabel, style: 'font-weight:700;color:#0b3c6d;' }];
+  if (meta.documentCategory) {
+    rows.push({ label: 'Categoría', value: meta.documentCategory, style: 'color:#334155;' });
+  }
+  return rows;
+}
 
 async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false) {
   try {
@@ -76,6 +87,7 @@ async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false)
             detailsHeader: 'Datos de la Revocación',
             detailsRows: [
               { label: 'Documento', value: pdfName, style: 'font-weight:700;color:#0f172a;' },
+            ...getProjectMetaRows(doc),
               { label: 'Revocado por', value: creatorName + ' (' + creatorEmail + ')', style: 'color:#0f172a;' },
               { label: 'Motivo', value: reasonText, style: 'color:#991b1b;font-weight:600;' },
               ...(doc?.DocumentType ? [{ label: 'Tipo de doc', value: doc.DocumentType, style: 'color:#334155;' }] : []),
@@ -112,6 +124,7 @@ async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false)
             detailsHeader: 'Información de la Solicitud',
             detailsRows: [
               { label: 'Documento', value: pdfName, style: 'font-weight:700;color:#0f172a;' },
+            ...getProjectMetaRows(doc),
               { label: 'Revocado por', value: creatorName + ' (Propietario)', style: 'color:#0f172a;' },
               { label: 'Motivo', value: reasonText, style: 'color:#991b1b;font-weight:600;' },
               ...(doc?.DocumentType ? [{ label: 'Tipo de doc', value: doc.DocumentType, style: 'color:#334155;' }] : []),
@@ -188,6 +201,7 @@ async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false)
           detailsHeader: 'Información del Rechazo',
           detailsRows: [
             { label: 'Documento', value: pdfName, style: 'font-weight:700;color:#0f172a;' },
+            ...getProjectMetaRows(doc),
             { label: 'Rechazado por', value: signerName + ' (' + (signerEmail || 'N/D') + ')', style: 'color:#0f172a;' },
             { label: 'Motivo', value: reasonText, style: 'color:#991b1b;font-weight:600;' },
             ...(doc?.DocumentType ? [{ label: 'Tipo de doc', value: doc.DocumentType, style: 'color:#334155;' }] : []),
@@ -222,6 +236,7 @@ async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false)
           detailsHeader: 'Datos de su Registro de Rechazo',
           detailsRows: [
             { label: 'Documento', value: pdfName, style: 'font-weight:700;color:#0f172a;' },
+            ...getProjectMetaRows(doc),
             { label: 'Rechazado por', value: signerName + ' (' + (signerEmail || 'N/D') + ')', style: 'color:#0f172a;' },
             { label: 'Motivo', value: reasonText, style: 'color:#991b1b;font-weight:600;' },
             ...(doc?.DocumentType ? [{ label: 'Tipo de doc', value: doc.DocumentType, style: 'color:#334155;' }] : []),
@@ -258,6 +273,7 @@ async function sendDeclineMail(doc, publicUrl, userId, reason, isRevoke = false)
           detailsHeader: 'Información de la Cancelación',
           detailsRows: [
             { label: 'Documento', value: pdfName, style: 'font-weight:700;color:#0f172a;' },
+            ...getProjectMetaRows(doc),
             { label: 'Rechazado por', value: signerName + ' (' + (signerEmail || 'N/D') + ')', style: 'color:#0f172a;' },
             { label: 'Motivo', value: reasonText, style: 'color:#991b1b;font-weight:600;' },
             ...(doc?.DocumentType ? [{ label: 'Tipo de doc', value: doc.DocumentType, style: 'color:#334155;' }] : []),
@@ -297,7 +313,7 @@ export default async function declinedocument(request) {
   }
   try {
     const docCls = new Parse.Query('contracts_Document');
-    docCls.include('ExtUserPtr.TenantId,Placeholders.signerPtr,Signers,CreatedBy');
+    docCls.include('ExtUserPtr.TenantId,Placeholders.signerPtr,Signers,CreatedBy,project');
     docCls.notEqualTo('IsCompleted', true);
     docCls.notEqualTo('IsArchive', true);
     const updateDoc = await docCls.get(docId, { useMasterKey: true });

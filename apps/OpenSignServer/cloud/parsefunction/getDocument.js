@@ -18,6 +18,7 @@ export default async function getDocument(request) {
         query.include('AuditTrail.UserPtr');
         query.include('Placeholders');
         query.include('DeclineBy');
+        query.include('project');
         query.notEqualTo('IsArchive', true);
         if (include) {
           query?.include(include);

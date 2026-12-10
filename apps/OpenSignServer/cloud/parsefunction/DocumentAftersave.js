@@ -1,3 +1,63 @@
+import {
+  notifyProjectDocumentAdded,
+  notifyProjectDocumentStatusChanged,
+  notifyProject100PercentCompleted,
+} from './projectNotifications.js';
+
+async function handleProjectDocNotifications(request) {
+  try {
+    const obj = request.object;
+    const projPtr = obj?.get?.('project');
+    if (!projPtr?.id) return;
+
+    if (!request.original) {
+      const project = await new Parse.Query('contracts_Project').get(projPtr.id, { useMasterKey: true });
+      if (project) {
+        const actorUserId = request?.user?.id || obj.get('CreatedBy')?.id;
+        await notifyProjectDocumentAdded({ doc: obj, project, actorUserId });
+      }
+      return;
+    }
+
+    const wasCompleted = request.original.get('IsCompleted') === true;
+    const isNowCompleted = obj.get('IsCompleted') === true;
+    const wasDeclined = request.original.get('IsDeclined') === true;
+    const isNowDeclined = obj.get('IsDeclined') === true;
+
+    if ((!wasCompleted && isNowCompleted) || (!wasDeclined && isNowDeclined)) {
+      const project = await new Parse.Query('contracts_Project').get(projPtr.id, { useMasterKey: true });
+      if (!project) return;
+
+      if (!wasCompleted && isNowCompleted) {
+        await notifyProjectDocumentStatusChanged({ doc: obj, project, eventType: 'completed' });
+        const docsQ = new Parse.Query('contracts_Document');
+        docsQ.equalTo('project', {
+          __type: 'Pointer',
+          className: 'contracts_Project',
+          objectId: projPtr.id,
+        });
+        docsQ.notEqualTo('IsArchive', true);
+        docsQ.notEqualTo('IsPurged', true);
+        docsQ.select(['IsCompleted']);
+        docsQ.limit(1000);
+        const allDocs = await docsQ.find({ useMasterKey: true });
+        if (allDocs.length > 0 && allDocs.every((d) => d.get('IsCompleted') === true)) {
+          await notifyProject100PercentCompleted({ project, totalDocs: allDocs.length });
+        }
+      } else if (!wasDeclined && isNowDeclined) {
+        await notifyProjectDocumentStatusChanged({
+          doc: obj,
+          project,
+          eventType: 'declined',
+          declineReason: obj.get('DeclineReason') || '',
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[DocumentAftersave] Error en notificaciones de proyecto:', err?.message || err);
+  }
+}
+
 async function DocumentAftersave(request) {
   try {
     if (!request.original) {
@@ -20,6 +80,7 @@ async function DocumentAftersave(request) {
       } else if (objId && request?.user) {
         await updateSelfDoc(objId);
       }
+      handleProjectDocNotifications(request).catch(() => {});
     } else {
       if (request?.user) {
         const signers = request.object.get('Signers');
@@ -31,6 +92,7 @@ async function DocumentAftersave(request) {
           }
         }
       }
+      handleProjectDocNotifications(request).catch(() => {});
     }
   } catch (err) {
     console.log('err in aftersave of contracts_Document');
