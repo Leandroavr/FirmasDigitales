@@ -97,10 +97,7 @@ export async function createProject(request) {
   if (projectType) {
     project.set('projectType', String(projectType).trim());
   }
-  let finalContractNumber = contractNumber ? contractNumber.trim() : '';
-  if (!finalContractNumber) {
-    finalContractNumber = await generateNextProjectCode(projectType || '');
-  }
+  const finalContractNumber = await generateNextProjectCode(projectType || '');
   project.set('contractNumber', finalContractNumber);
   project.set('counterparty', counterparty ? counterparty.trim() : '');
   project.set('description', description ? description.trim() : '');
@@ -471,7 +468,6 @@ export async function updateProject(request) {
   }
 
   if (name !== undefined && name.trim()) project.set('name', name.trim());
-  if (contractNumber !== undefined) project.set('contractNumber', contractNumber.trim());
   if (counterparty !== undefined) project.set('counterparty', counterparty.trim());
   if (description !== undefined) project.set('description', description.trim());
   if (status !== undefined) project.set('status', status);

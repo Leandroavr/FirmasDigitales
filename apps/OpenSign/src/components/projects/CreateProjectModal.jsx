@@ -73,7 +73,6 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
       const payload = {
         name,
         projectType,
-        contractNumber,
         counterparty,
         description,
         members: selectedMembers
@@ -165,10 +164,10 @@ export default function CreateProjectModal({ isOpen, onClose, onSuccess, project
               <label className="block text-sm font-medium mb-1">Código / Nº Contrato</label>
               <input
                 type="text"
-                className="op-input op-input-bordered w-full op-input-sm"
-                placeholder="Dejar vacío para autogenerar"
-                value={contractNumber}
-                onChange={(e) => setContractNumber(e.target.value)}
+                className="op-input op-input-bordered w-full op-input-sm bg-base-200/70 text-slate-500 font-mono cursor-not-allowed"
+                value={projectToEdit ? contractNumber : "Generado automáticamente por el sistema"}
+                readOnly
+                disabled
               />
             </div>
           </div>
