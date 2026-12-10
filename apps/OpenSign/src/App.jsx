@@ -21,6 +21,7 @@ import { serverUrl_fn } from "./constant/appinfo";
 import DocSuccessPage from "./pages/DocSuccessPage";
 import DragProvider from "./components/DragProivder";
 import Title from "./components/Title";
+import { PlatformConfigProvider } from "./context/PlatformConfigContext";
 const DebugPdf = lazyWithRetry(() => import("./pages/DebugPdf"));
 const ForgetPassword = lazyWithRetry(() => import("./pages/ForgetPassword"));
 const GuestLogin = lazyWithRetry(() => import("./pages/GuestLogin"));
@@ -29,6 +30,7 @@ const UserProfile = lazyWithRetry(() => import("./pages/UserProfile"));
 const Opensigndrive = lazyWithRetry(() => import("./pages/Opensigndrive"));
 const ProjectsList = lazyWithRetry(() => import("./pages/ProjectsList"));
 const ProjectDetail = lazyWithRetry(() => import("./pages/ProjectDetail"));
+const PlatformAdminSettings = lazyWithRetry(() => import("./pages/PlatformAdminSettings"));
 const ManageSign = lazyWithRetry(() => import("./pages/Managesign"));
 const AddAdmin = lazyWithRetry(() => import("./pages/AddAdmin"));
 const UpdateExistUserAdmin = lazyWithRetry(
@@ -67,7 +69,8 @@ function App() {
       {isloading ? (
         <AppLoader />
       ) : (
-        <BrowserRouter>
+        <PlatformConfigProvider>
+          <BrowserRouter>
           <Title />
           <Routes>
             <Route element={<ValidateRoute />}>
@@ -113,6 +116,7 @@ function App() {
               <Route path="/drive" element={<Lazy Page={Opensigndrive} />} />
               <Route path="/projects" element={<Lazy Page={ProjectsList} />} />
               <Route path="/projects/:id" element={<Lazy Page={ProjectDetail} />} />
+              <Route path="/platform-settings" element={<Lazy Page={PlatformAdminSettings} />} />
               <Route path="/managesign" element={<Navigate to="/dashboard/35KBoSgoAK" replace />} />
               <Route
                 path="/template/:templateId"
@@ -156,6 +160,7 @@ function App() {
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </BrowserRouter>
+        </PlatformConfigProvider>
       )}
     </div>
   );
