@@ -4272,7 +4272,18 @@ function _removeWidgetAnnotations(pdfDoc) {
 
 export const mailTemplate = (param) => {
   const TenantAppName = "Firma Digital Brascuba";
-  const subject = `[Firma Digital] ${param.senderName} le ha solicitado firmar "${param.title}"`;
+  const codePrefix = param.projectCode ? `[${param.projectCode}] ` : "";
+  const subject = `[Firma Digital] ${codePrefix}${param.senderName} le ha solicitado firmar "${param.title}"`;
+  const projectRow = param.projectLabel
+    ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Proyecto:</td><td style='padding:6px 0;font-weight:700;color:#0b3c6d;'>${
+        param.projectUrl
+          ? `<a href='${param.projectUrl}' target='_blank' style='color:#0b3c6d;text-decoration:underline;'>${param.projectLabel}</a>`
+          : param.projectLabel
+      }</td></tr>` +
+      (param.documentCategory
+        ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Categoría:</td><td style='padding:6px 0;font-weight:600;color:#0f172a;'>${param.documentCategory}</td></tr>`
+        : "")
+    : "";
   const body =
     "<html><head><meta http-equiv='Content-Type' content='text/html;charset=UTF-8' /></head><body style='margin:0;padding:0;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif;'>" +
     "<div style='background-color:#f4f6f9;padding:25px 15px;'>" +
@@ -4287,6 +4298,7 @@ export const mailTemplate = (param) => {
     "<div style='font-size:11px;font-weight:700;color:#0b3c6d;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:6px;'>Información del Documento</div>" +
     "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
     `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Título:</td><td style='padding:6px 0;font-weight:700;color:#0f172a;'>${param.title || "Documento sin título"}</td></tr>` +
+    projectRow +
     (param.documentType ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Tipo de documento:</td><td style='padding:6px 0;font-weight:600;color:#0f172a;'>${param.documentType}</td></tr>` : "") +
     (param.description ? `<tr><td style='padding:6px 0;font-weight:600;color:#64748b;vertical-align:top;'>Descripción:</td><td style='padding:6px 0;color:#334155;white-space:pre-wrap;'>${param.description}</td></tr>` : "") +
     (param.note ? `<tr><td style='padding:6px 0;font-weight:600;color:#64748b;vertical-align:top;'>Notas:</td><td style='padding:6px 0;color:#334155;white-space:pre-wrap;'>${param.note}</td></tr>` : "") +
@@ -4307,7 +4319,18 @@ export const mailTemplate = (param) => {
 
 export const mailTemplateWaitingTurn = (param, activeSignerName) => {
   const TenantAppName = "Firma Digital Brascuba";
-  const subject = `[Firma Digital] Documento en flujo secuencial: "${param.title}"`;
+  const codePrefix = param.projectCode ? `[${param.projectCode}] ` : "";
+  const subject = `[Firma Digital] ${codePrefix}Documento en flujo secuencial: "${param.title}"`;
+  const projectRow = param.projectLabel
+    ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Proyecto:</td><td style='padding:6px 0;font-weight:700;color:#0b3c6d;'>${
+        param.projectUrl
+          ? `<a href='${param.projectUrl}' target='_blank' style='color:#0b3c6d;text-decoration:underline;'>${param.projectLabel}</a>`
+          : param.projectLabel
+      }</td></tr>` +
+      (param.documentCategory
+        ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Categoría:</td><td style='padding:6px 0;font-weight:600;color:#0f172a;'>${param.documentCategory}</td></tr>`
+        : "")
+    : "";
   const body =
     "<html><head><meta http-equiv='Content-Type' content='text/html;charset=UTF-8' /></head><body style='margin:0;padding:0;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif;'>" +
     "<div style='background-color:#f4f6f9;padding:25px 15px;'>" +
@@ -4325,6 +4348,7 @@ export const mailTemplateWaitingTurn = (param, activeSignerName) => {
     "<div style='font-size:11px;font-weight:700;color:#0b3c6d;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:6px;'>Información del Documento</div>" +
     "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
     `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Título:</td><td style='padding:6px 0;font-weight:700;color:#0f172a;'>${param.title || "Documento sin título"}</td></tr>` +
+    projectRow +
     (param.documentType ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Tipo de documento:</td><td style='padding:6px 0;font-weight:600;color:#0f172a;'>${param.documentType}</td></tr>` : "") +
     (param.description ? `<tr><td style='padding:6px 0;width:110px;font-weight:600;color:#64748b;vertical-align:top;'>Descripción:</td><td style='padding:6px 0;color:#334155;white-space:pre-wrap;'>${param.description}</td></tr>` : "") +
     (param.note ? `<tr><td style='padding:6px 0;font-weight:600;color:#64748b;vertical-align:top;'>Notas:</td><td style='padding:6px 0;color:#334155;white-space:pre-wrap;'>${param.note}</td></tr>` : "") +
@@ -4831,6 +4855,17 @@ export const sendEmailToSigners = async (
         };
         replaceVar = replaceMailVaribles(mailSubject, htmlReqBody, variables);
       }
+      const projObj = pdfDetails?.[0]?.project;
+      const projectCode = projObj?.contractNumber || "";
+      const projectName = projObj?.name || "";
+      const projectLabel = projObj
+        ? `${projectCode ? `[${projectCode}] ` : ""}${projectName || "Expediente"}`
+        : "";
+      const projectUrl = projObj?.objectId
+        ? `${window.location.origin}/projects/${projObj.objectId}`
+        : "";
+      const documentCategory = pdfDetails?.[0]?.documentCategory || "";
+
       const mailparam = {
         senderName: senderName,
         note: docNote,
@@ -4839,7 +4874,11 @@ export const sendEmailToSigners = async (
         senderMail: senderEmail,
         title: documentName,
         localExpireDate: localExpireDate,
-        signingUrl: signPdf
+        signingUrl: signPdf,
+        projectCode,
+        projectLabel,
+        projectUrl,
+        documentCategory
       };
       const isWaitingTurn = isSendInOrder && i > 0;
       const defaultTemplate = isWaitingTurn
@@ -4940,7 +4979,24 @@ export const sendEmailToSigners = async (
               `</tr>`;
           });
 
-          const ownerSubject = `[Firma Digital] Documento enviado a firmar: "${documentName}"`;
+          const projObj = pdfDetails?.[0]?.project;
+          const projCode = projObj?.contractNumber || "";
+          const projLabel = projObj
+            ? `${projCode ? `[${projCode}] ` : ""}${projObj?.name || "Expediente"}`
+            : "";
+          const projUrl = projObj?.objectId ? `${hostUrl}/projects/${projObj.objectId}` : "";
+          const docCategory = pdfDetails?.[0]?.documentCategory || "";
+          const ownerSubject = `[Firma Digital] ${projCode ? `[${projCode}] ` : ""}Documento enviado a firmar: "${documentName}"`;
+          const ownerProjectRow = projLabel
+            ? `<tr><td style='padding:5px 0;width:125px;font-weight:600;color:#64748b;'>Proyecto:</td><td style='padding:5px 0;font-weight:700;color:#0b3c6d;'>${
+                projUrl
+                  ? `<a href='${projUrl}' target='_blank' style='color:#0b3c6d;text-decoration:underline;'>${projLabel}</a>`
+                  : projLabel
+              }</td></tr>` +
+              (docCategory
+                ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Categoría:</td><td style='padding:5px 0;font-weight:600;color:#0f172a;'>${docCategory}</td></tr>`
+                : "")
+            : "";
           const ownerBody =
             "<html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'/></head><body style='margin:0;padding:0;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif;'>" +
             "<div style='background-color:#f4f6f9;padding:25px 15px;'>" +
@@ -4953,6 +5009,7 @@ export const sendEmailToSigners = async (
             "<div style='font-size:11px;font-weight:700;color:#0b3c6d;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;'>Detalles del Documento</div>" +
             "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
             `<tr><td style='padding:5px 0;width:125px;font-weight:600;color:#64748b;'>Título:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${documentName}</td></tr>` +
+            ownerProjectRow +
             (docType ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Tipo de documento:</td><td style='padding:5px 0;font-weight:600;color:#0f172a;'>${docType}</td></tr>` : "") +
             (docDescription ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Descripción:</td><td style='padding:5px 0;color:#334155;'>${docDescription}</td></tr>` : "") +
             `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Fecha de expiración:</td><td style='padding:5px 0;color:#dc2626;font-weight:600;'>${localExpireDate}</td></tr>` +

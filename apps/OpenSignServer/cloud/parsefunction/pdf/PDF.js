@@ -18,6 +18,7 @@ import { P12Signer } from '@signpdf/signer-p12';
 import { buildDownloadFilename, parseUploadFile } from '../../../utils/fileUtils.js';
 import sendMailWithAttachment from '../sendMailWithAttachment.js';
 import sendSystemMail from '../sendSystemMail.js';
+import { buildProjectInfoEmailRows } from '../projectNotifications.js';
 import {
   COMPLETION_ACTIVITIES,
   findPlaceholderIndex,
@@ -328,6 +329,7 @@ async function sendNotifyMail(doc, signUser, mailProvider, publicUrl) {
         "<div style='font-size:11px;font-weight:700;color:#0b3c6d;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;'>Información del Documento</div>" +
         "<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>" +
         `<tr><td style='padding:5px 0;width:110px;font-weight:600;color:#64748b;'>Título:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+        buildProjectInfoEmailRows(doc, basePublicUrl) +
         (doc?.DocumentType ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Tipo de documento:</td><td style='padding:5px 0;font-weight:600;color:#0f172a;'>${doc.DocumentType}</td></tr>` : '') +
         (doc?.Description ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Descripción:</td><td style='padding:5px 0;color:#334155;'>${doc.Description}</td></tr>` : '') +
         (doc?.Note ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Notas:</td><td style='padding:5px 0;color:#334155;'>${doc.Note}</td></tr>` : '') +
@@ -383,6 +385,7 @@ async function sendNotifyMail(doc, signUser, mailProvider, publicUrl) {
         `<div style='font-size:11px;font-weight:700;color:#0b3c6d;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:5px;'>Información del Documento</div>` +
         `<table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>` +
         `<tr><td style='padding:5px 0;width:110px;font-weight:600;color:#64748b;'>Título:</td><td style='padding:5px 0;font-weight:700;color:#0f172a;'>${pdfName}</td></tr>` +
+        buildProjectInfoEmailRows(doc, basePublicUrl) +
         (doc?.DocumentType ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Tipo de documento:</td><td style='padding:5px 0;font-weight:600;color:#0f172a;'>${doc.DocumentType}</td></tr>` : '') +
         (doc?.Description ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Descripción:</td><td style='padding:5px 0;color:#334155;'>${doc.Description}</td></tr>` : '') +
         (doc?.Note ? `<tr><td style='padding:5px 0;font-weight:600;color:#64748b;'>Notas:</td><td style='padding:5px 0;color:#334155;'>${doc.Note}</td></tr>` : '') +
@@ -480,6 +483,9 @@ async function sendCompletedMail(obj) {
     `<div style='padding:24px 20px;font-family:system-ui,sans-serif;font-size:14px;color:#333;line-height:1.6'>` +
     `<p>Estimado(a) usuario(a),</p>` +
     `<p>${completionMessage}</p>` +
+    (buildProjectInfoEmailRows(doc, basePublicUrl)
+      ? `<div style='background-color:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #0b3c6d;border-radius:6px;padding:12px 16px;margin:14px 0;'><table style='width:100%;border-collapse:collapse;font-size:13px;color:#334155;'>${buildProjectInfoEmailRows(doc, basePublicUrl)}</table></div>`
+      : '') +
     `<div style='background-color:#e8f5e9;border-left:4px solid #28a745;padding:12px 16px;margin:18px 0'>` +
     `<p style='margin:0;font-size:13px;color:#1e4620'><strong>Estado final:</strong> El documento ha sido completado y sellado digitalmente. No admite más firmas ni alteraciones posteriores.</p>` +
     `</div>` +
@@ -743,7 +749,7 @@ async function PDF(req) {
     const publicUrl = req.headers.public_url;
     // below bode is used to get info of docId
     const docQuery = new Parse.Query('contracts_Document');
-    docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,Bcc,Cc,CreatedBy');
+    docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,Bcc,Cc,CreatedBy,project');
     docQuery.equalTo('objectId', docId);
     docQuery.notEqualTo('IsDeclined', true);
     docQuery.notEqualTo('IsArchive', true);
@@ -957,7 +963,7 @@ async function getCorporateSigningContext(req) {
     throw new Parse.Error(Parse.Error.INVALID_JSON, 'Document and signer are required.');
   }
   const docQuery = new Parse.Query('contracts_Document');
-  docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,CreatedBy');
+  docQuery.include('ExtUserPtr,Signers,ExtUserPtr.TenantId,CreatedBy,project');
   docQuery.equalTo('objectId', docId);
   docQuery.notEqualTo('IsDeclined', true);
   docQuery.notEqualTo('IsArchive', true);
