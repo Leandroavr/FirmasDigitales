@@ -15,8 +15,9 @@ import {
 import CreateProjectModal from "../components/projects/CreateProjectModal";
 import DeleteProjectModal from "../components/projects/DeleteProjectModal";
 import Loader from "../primitives/Loader";
+import { usePlatformConfig } from "../context/PlatformConfigContext";
 
-const STANDARD_CATEGORIES = [
+const FALLBACK_STANDARD_CATEGORIES = [
   "Contrato Principal",
   "Anexo / Suplemento",
   "Dictamen Jurídico",
@@ -35,6 +36,17 @@ function sanitizeFilename(str) {
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { platformConfig } = usePlatformConfig();
+  const activeCategories = (platformConfig?.projectCategories || []).filter((c) => c.active !== false);
+  const checklistCategories =
+    activeCategories.length > 0
+      ? activeCategories.filter((c) => c.isChecklistRequired !== false).map((c) => c.name)
+      : FALLBACK_STANDARD_CATEGORIES;
+  const modalCategories =
+    activeCategories.length > 0
+      ? activeCategories.map((c) => c.name)
+      : [...FALLBACK_STANDARD_CATEGORIES, "Otro Soporte"];
+
   const [project, setProject] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -643,7 +655,7 @@ export default function ProjectDetail() {
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">
           Cobertura documental:
         </span>
-        {STANDARD_CATEGORIES.map((cat) => {
+        {checklistCategories.map((cat) => {
           const hasCat = presentCategories.has(cat);
           return (
             <span
@@ -707,7 +719,16 @@ export default function ProjectDetail() {
 
                   return (
                     <tr key={doc.objectId}>
-                      <td className="font-medium text-slate-800 min-w-[200px]">{doc.Name || "Sin título"}</td>
+                      <td className="font-medium text-slate-800 min-w-[200px]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {doc.documentCode && (
+                            <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              {doc.documentCode}
+                            </span>
+                          )}
+                          <span>{doc.Name || "Sin título"}</span>
+                        </div>
+                      </td>
                       <td className="whitespace-nowrap">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300">
                           {doc.documentCategory || "General"}
@@ -857,12 +878,11 @@ export default function ProjectDetail() {
                 value={docCategory}
                 onChange={(e) => setDocCategory(e.target.value)}
               >
-                <option value="Contrato Principal">Contrato Principal</option>
-                <option value="Anexo / Suplemento">Anexo / Suplemento</option>
-                <option value="Dictamen Jurídico">Dictamen Jurídico</option>
-                <option value="Aval Financiero">Aval Financiero</option>
-                <option value="Ficha de Cliente / Proveedor">Ficha de Cliente / Proveedor</option>
-                <option value="Otro Soporte">Otro Soporte</option>
+                {modalCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
             </div>
 
