@@ -1,8 +1,8 @@
 import {
   notifyProjectDocumentAdded,
   notifyProjectDocumentStatusChanged,
-  notifyProject100PercentCompleted,
 } from './projectNotifications.js';
+import { syncProjectCompletionStatus } from './projects.js';
 
 async function handleProjectDocNotifications(request) {
   try {
@@ -15,6 +15,7 @@ async function handleProjectDocNotifications(request) {
       if (project) {
         const actorUserId = request?.user?.id || obj.get('CreatedBy')?.id;
         await notifyProjectDocumentAdded({ doc: obj, project, actorUserId });
+        await syncProjectCompletionStatus(projPtr.id, { triggerNotifications: true });
       }
       return;
     }
@@ -23,27 +24,14 @@ async function handleProjectDocNotifications(request) {
     const isNowCompleted = obj.get('IsCompleted') === true;
     const wasDeclined = request.original.get('IsDeclined') === true;
     const isNowDeclined = obj.get('IsDeclined') === true;
+    const catChanged = request.original.get('documentCategory') !== obj.get('documentCategory');
 
-    if ((!wasCompleted && isNowCompleted) || (!wasDeclined && isNowDeclined)) {
+    if (wasCompleted !== isNowCompleted || (!wasDeclined && isNowDeclined) || catChanged) {
       const project = await new Parse.Query('contracts_Project').get(projPtr.id, { useMasterKey: true });
       if (!project) return;
 
       if (!wasCompleted && isNowCompleted) {
         await notifyProjectDocumentStatusChanged({ doc: obj, project, eventType: 'completed' });
-        const docsQ = new Parse.Query('contracts_Document');
-        docsQ.equalTo('project', {
-          __type: 'Pointer',
-          className: 'contracts_Project',
-          objectId: projPtr.id,
-        });
-        docsQ.notEqualTo('IsArchive', true);
-        docsQ.notEqualTo('IsPurged', true);
-        docsQ.select(['IsCompleted']);
-        docsQ.limit(1000);
-        const allDocs = await docsQ.find({ useMasterKey: true });
-        if (allDocs.length > 0 && allDocs.every((d) => d.get('IsCompleted') === true)) {
-          await notifyProject100PercentCompleted({ project, totalDocs: allDocs.length });
-        }
       } else if (!wasDeclined && isNowDeclined) {
         await notifyProjectDocumentStatusChanged({
           doc: obj,
@@ -52,9 +40,10 @@ async function handleProjectDocNotifications(request) {
           declineReason: obj.get('DeclineReason') || '',
         });
       }
+      await syncProjectCompletionStatus(projPtr.id, { triggerNotifications: !wasCompleted && isNowCompleted });
     }
   } catch (err) {
-    console.warn('[DocumentAftersave] Error en notificaciones de proyecto:', err?.message || err);
+    console.warn('[DocumentAftersave] Error en notificaciones/estado de proyecto:', err?.message || err);
   }
 }
 

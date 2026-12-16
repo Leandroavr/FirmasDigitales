@@ -84,8 +84,14 @@ function Login() {
     }
   };
 
-  const showToast = (type, msg) => {
-    setState((prev) => ({ ...prev, loading: false, alertType: type, alertMsg: msg }));
+  const showToast = (type, msg, clearPassword = false) => {
+    setState((prev) => ({
+      ...prev,
+      loading: false,
+      alertType: type,
+      alertMsg: msg,
+      ...(clearPassword ? { password: "" } : {})
+    }));
     if (type !== "danger") {
       setTimeout(() => {
         setState((prev) => ({ ...prev, alertMsg: "" }));
@@ -139,7 +145,7 @@ function Login() {
       localStorage.setItem("appLogo", appInfo.applogo);
       const _user = await Parse.Cloud.run("loginuser", { email, password });
       if (!_user) {
-        setState({ ...state, loading: false });
+        setState((prev) => ({ ...prev, loading: false, password: "" }));
         return;
       }
       if (state.rememberMe) {
@@ -154,16 +160,20 @@ function Login() {
         await continueLoginFlow();
       } catch (error) {
         console.error("Error checking 2FA status:", error);
-        showToast("danger", t("something-went-wrong-mssg"));
+        showToast("danger", t("something-went-wrong-mssg"), true);
       }
     } catch (error) {
       console.error("Error while logging in user", error);
       if (error?.code === 1001) {
-        showToast("danger", t("action-prohibited"));
+        showToast("danger", t("action-prohibited"), true);
       } else if (error?.message) {
-        showToast("danger", error.message);
+        showToast("danger", error.message, true);
       } else {
-        showToast("danger", "Usuario o contraseña incorrectos. Por favor, verifique sus credenciales.");
+        showToast(
+          "danger",
+          "Usuario o contraseña incorrectos. Por favor, verifique sus credenciales.",
+          true
+        );
       }
     }
   };

@@ -36,11 +36,12 @@ async function DocumentBeforesave(request) {
         if (!request?.object?.get('documentCode')) {
           try {
             const proj = await new Parse.Query('contracts_Project')
-              .select(['contractNumber'])
+              .select(['contractNumber', 'projectType'])
               .get(projPtr.id, { useMasterKey: true });
             const projDocCode = await buildProjectDocumentCode({
               projectContractNumber: proj?.get('contractNumber') || '',
               categoryName: request?.object?.get('documentCategory') || '',
+              projectType: proj?.get('projectType') || '',
             });
             if (projDocCode) {
               request.object.set('documentCode', projDocCode);

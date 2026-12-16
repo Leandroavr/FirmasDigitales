@@ -20,8 +20,34 @@ export const DEFAULT_PLATFORM_CONFIG = {
     resetYearly: true,
   },
   projectTypes: [
-    { name: 'Contrato', prefix: 'CTR', digits: 2, format: '{PREFIX}{NUM}-{YEAR}', resetYearly: true, active: true },
-    { name: 'Proyecto General', prefix: 'PRJ', digits: 3, format: '{PREFIX}{NUM}-{YEAR}', resetYearly: true, active: true },
+    {
+      name: 'Contrato',
+      prefix: 'CTR',
+      digits: 2,
+      format: '{PREFIX}{NUM}-{YEAR}',
+      resetYearly: true,
+      active: true,
+      categories: [
+        { name: 'Contrato Principal', prefix: 'CP', isRequired: true, active: true },
+        { name: 'Anexo / Suplemento', prefix: 'ANX', isRequired: false, active: true },
+        { name: 'Dictamen Jurídico', prefix: 'DJ', isRequired: true, active: true },
+        { name: 'Aval Financiero', prefix: 'AF', isRequired: true, active: true },
+        { name: 'Ficha de Cliente / Proveedor', prefix: 'FCP', isRequired: false, active: true },
+        { name: 'Otro Soporte', prefix: 'OTR', isRequired: false, active: true },
+      ],
+    },
+    {
+      name: 'Proyecto General',
+      prefix: 'PRJ',
+      digits: 3,
+      format: '{PREFIX}{NUM}-{YEAR}',
+      resetYearly: true,
+      active: true,
+      categories: [
+        { name: 'Documento Principal', prefix: 'DP', isRequired: true, active: true },
+        { name: 'Soporte / Anexo', prefix: 'ANX', isRequired: false, active: true },
+      ],
+    },
   ],
   documentTypes: [
     { name: 'Contrato internacional', prefix: 'CRT', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
@@ -33,12 +59,12 @@ export const DEFAULT_PLATFORM_CONFIG = {
     { name: 'Otro', prefix: 'DOC', digits: 2, format: '{PREFIX}{NUM}', resetYearly: false, numberingEnabled: true, active: true },
   ],
   projectCategories: [
-    { name: 'Contrato Principal', prefix: 'CP', isChecklistRequired: true, active: true },
-    { name: 'Anexo / Suplemento', prefix: 'ANX', isChecklistRequired: true, active: true },
-    { name: 'Dictamen Jurídico', prefix: 'DJ', isChecklistRequired: true, active: true },
-    { name: 'Aval Financiero', prefix: 'AF', isChecklistRequired: true, active: true },
-    { name: 'Ficha de Cliente / Proveedor', prefix: 'FCP', isChecklistRequired: true, active: true },
-    { name: 'Otro Soporte', prefix: 'OTR', isChecklistRequired: false, active: true },
+    { name: 'Contrato Principal', prefix: 'CP', isRequired: true, active: true },
+    { name: 'Anexo / Suplemento', prefix: 'ANX', isRequired: false, active: true },
+    { name: 'Dictamen Jurídico', prefix: 'DJ', isRequired: true, active: true },
+    { name: 'Aval Financiero', prefix: 'AF', isRequired: true, active: true },
+    { name: 'Ficha de Cliente / Proveedor', prefix: 'FCP', isRequired: false, active: true },
+    { name: 'Otro Soporte', prefix: 'OTR', isRequired: false, active: true },
   ],
   notifications: {
     projectMemberAdded: true,
@@ -115,6 +141,32 @@ export async function getPlatformConfigInternal() {
     const doc = await q.first({ useMasterKey: true });
     if (doc) {
       const json = doc.toJSON();
+      const fallbackCats =
+        Array.isArray(json.projectCategories) && json.projectCategories.length > 0
+          ? json.projectCategories
+          : DEFAULT_PLATFORM_CONFIG.projectCategories;
+      const rawProjTypes =
+        Array.isArray(json.projectTypes) && json.projectTypes.length > 0
+          ? json.projectTypes
+          : DEFAULT_PLATFORM_CONFIG.projectTypes;
+      const normalizedProjTypes = rawProjTypes.map((pt) => {
+        const defaultMatch = DEFAULT_PLATFORM_CONFIG.projectTypes.find(
+          (d) => d.name.toLowerCase() === (pt.name || '').toLowerCase()
+        );
+        const cats =
+          Array.isArray(pt.categories) && pt.categories.length > 0
+            ? pt.categories
+            : defaultMatch?.categories || fallbackCats;
+        return {
+          ...pt,
+          categories: cats.map((c) => ({
+            ...c,
+            isRequired: c.isRequired !== undefined ? Boolean(c.isRequired) : Boolean(c.isChecklistRequired),
+            active: c.active !== false,
+          })),
+        };
+      });
+
       cachedConfig = {
         ...DEFAULT_PLATFORM_CONFIG,
         ...json,
@@ -130,14 +182,8 @@ export async function getPlatformConfigInternal() {
           Array.isArray(json.documentTypes) && json.documentTypes.length > 0
             ? json.documentTypes
             : DEFAULT_PLATFORM_CONFIG.documentTypes,
-        projectTypes:
-          Array.isArray(json.projectTypes) && json.projectTypes.length > 0
-            ? json.projectTypes
-            : DEFAULT_PLATFORM_CONFIG.projectTypes,
-        projectCategories:
-          Array.isArray(json.projectCategories) && json.projectCategories.length > 0
-            ? json.projectCategories
-            : DEFAULT_PLATFORM_CONFIG.projectCategories,
+        projectTypes: normalizedProjTypes,
+        projectCategories: fallbackCats,
       };
       cacheTimestamp = now;
       return cachedConfig;
@@ -314,10 +360,34 @@ export async function generateNextProjectCode(projectTypeName = '') {
   }
 }
 
-export async function buildProjectDocumentCode({ projectContractNumber = '', categoryName = '' }) {
+export function getCategoriesForProjectType(projectTypeName = '', cfg = null) {
+  const effectiveCfg = cfg || DEFAULT_PLATFORM_CONFIG;
+  const pTypes = effectiveCfg.projectTypes || DEFAULT_PLATFORM_CONFIG.projectTypes;
+  const matched =
+    (projectTypeName
+      ? pTypes.find((pt) => pt.name?.toLowerCase() === String(projectTypeName).trim().toLowerCase())
+      : null) || null;
+  const rawCats =
+    matched && Array.isArray(matched.categories) && matched.categories.length > 0
+      ? matched.categories
+      : effectiveCfg.projectCategories || DEFAULT_PLATFORM_CONFIG.projectCategories;
+
+  return rawCats.map((c) => ({
+    name: c.name,
+    prefix: (c.prefix || 'DOC').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'DOC',
+    isRequired: c.isRequired !== undefined ? Boolean(c.isRequired) : Boolean(c.isChecklistRequired),
+    active: c.active !== false,
+  }));
+}
+
+export async function buildProjectDocumentCode({
+  projectContractNumber = '',
+  categoryName = '',
+  projectType = '',
+}) {
   try {
     const cfg = await getPlatformConfigInternal();
-    const cats = cfg.projectCategories || DEFAULT_PLATFORM_CONFIG.projectCategories;
+    const cats = getCategoriesForProjectType(projectType, cfg);
     const matched = cats.find(
       (c) => c.name?.toLowerCase() === (categoryName || '').trim().toLowerCase()
     );

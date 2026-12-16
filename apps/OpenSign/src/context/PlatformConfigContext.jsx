@@ -19,8 +19,34 @@ export const DEFAULT_CLIENT_PLATFORM_CONFIG = {
     resetYearly: true
   },
   projectTypes: [
-    { name: "Contrato", prefix: "CTR", digits: 2, format: "{PREFIX}{NUM}-{YEAR}", resetYearly: true, active: true },
-    { name: "Proyecto General", prefix: "PRJ", digits: 3, format: "{PREFIX}{NUM}-{YEAR}", resetYearly: true, active: true }
+    {
+      name: "Contrato",
+      prefix: "CTR",
+      digits: 2,
+      format: "{PREFIX}{NUM}-{YEAR}",
+      resetYearly: true,
+      active: true,
+      categories: [
+        { name: "Contrato Principal", prefix: "CP", isRequired: true, active: true },
+        { name: "Anexo / Suplemento", prefix: "ANX", isRequired: false, active: true },
+        { name: "Dictamen Jurídico", prefix: "DJ", isRequired: true, active: true },
+        { name: "Aval Financiero", prefix: "AF", isRequired: true, active: true },
+        { name: "Ficha de Cliente / Proveedor", prefix: "FCP", isRequired: false, active: true },
+        { name: "Otro Soporte", prefix: "OTR", isRequired: false, active: true }
+      ]
+    },
+    {
+      name: "Proyecto General",
+      prefix: "PRJ",
+      digits: 3,
+      format: "{PREFIX}{NUM}-{YEAR}",
+      resetYearly: true,
+      active: true,
+      categories: [
+        { name: "Documento Principal", prefix: "DP", isRequired: true, active: true },
+        { name: "Soporte / Anexo", prefix: "ANX", isRequired: false, active: true }
+      ]
+    }
   ],
   documentTypes: [
     { name: "Contrato internacional", prefix: "CRT", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true },
@@ -32,12 +58,12 @@ export const DEFAULT_CLIENT_PLATFORM_CONFIG = {
     { name: "Otro", prefix: "DOC", digits: 2, format: "{PREFIX}{NUM}", resetYearly: false, numberingEnabled: true, active: true }
   ],
   projectCategories: [
-    { name: "Contrato Principal", prefix: "CP", isChecklistRequired: true, active: true },
-    { name: "Anexo / Suplemento", prefix: "ANX", isChecklistRequired: true, active: true },
-    { name: "Dictamen Jurídico", prefix: "DJ", isChecklistRequired: true, active: true },
-    { name: "Aval Financiero", prefix: "AF", isChecklistRequired: true, active: true },
-    { name: "Ficha de Cliente / Proveedor", prefix: "FCP", isChecklistRequired: true, active: true },
-    { name: "Otro Soporte", prefix: "OTR", isChecklistRequired: false, active: true }
+    { name: "Contrato Principal", prefix: "CP", isRequired: true, active: true },
+    { name: "Anexo / Suplemento", prefix: "ANX", isRequired: false, active: true },
+    { name: "Dictamen Jurídico", prefix: "DJ", isRequired: true, active: true },
+    { name: "Aval Financiero", prefix: "AF", isRequired: true, active: true },
+    { name: "Ficha de Cliente / Proveedor", prefix: "FCP", isRequired: false, active: true },
+    { name: "Otro Soporte", prefix: "OTR", isRequired: false, active: true }
   ],
   notifications: {
     projectMemberAdded: true,
@@ -124,6 +150,32 @@ export function PlatformConfigProvider({ children }) {
     try {
       const res = await getPlatformConfigApi();
       if (res && typeof res === "object") {
+        const fallbackCats =
+          Array.isArray(res.projectCategories) && res.projectCategories.length > 0
+            ? res.projectCategories
+            : DEFAULT_CLIENT_PLATFORM_CONFIG.projectCategories;
+        const rawProjTypes =
+          Array.isArray(res.projectTypes) && res.projectTypes.length > 0
+            ? res.projectTypes
+            : DEFAULT_CLIENT_PLATFORM_CONFIG.projectTypes;
+        const normalizedProjTypes = rawProjTypes.map((pt) => {
+          const defMatch = DEFAULT_CLIENT_PLATFORM_CONFIG.projectTypes.find(
+            (d) => d.name.toLowerCase() === (pt.name || "").toLowerCase()
+          );
+          const cats =
+            Array.isArray(pt.categories) && pt.categories.length > 0
+              ? pt.categories
+              : defMatch?.categories || fallbackCats;
+          return {
+            ...pt,
+            categories: cats.map((c) => ({
+              ...c,
+              isRequired: c.isRequired !== undefined ? Boolean(c.isRequired) : Boolean(c.isChecklistRequired),
+              active: c.active !== false
+            }))
+          };
+        });
+
         setPlatformConfig({
           ...DEFAULT_CLIENT_PLATFORM_CONFIG,
           ...res,
@@ -139,14 +191,8 @@ export function PlatformConfigProvider({ children }) {
             Array.isArray(res.documentTypes) && res.documentTypes.length > 0
               ? res.documentTypes
               : DEFAULT_CLIENT_PLATFORM_CONFIG.documentTypes,
-          projectTypes:
-            Array.isArray(res.projectTypes) && res.projectTypes.length > 0
-              ? res.projectTypes
-              : DEFAULT_CLIENT_PLATFORM_CONFIG.projectTypes,
-          projectCategories:
-            Array.isArray(res.projectCategories) && res.projectCategories.length > 0
-              ? res.projectCategories
-              : DEFAULT_CLIENT_PLATFORM_CONFIG.projectCategories
+          projectTypes: normalizedProjTypes,
+          projectCategories: fallbackCats
         });
       }
     } catch (err) {
@@ -175,4 +221,24 @@ export function PlatformConfigProvider({ children }) {
 
 export function usePlatformConfig() {
   return useContext(PlatformConfigContext);
+}
+
+export function getCategoriesForProjectType(projectTypeName = "", platformConfig = null) {
+  const cfg = platformConfig || DEFAULT_CLIENT_PLATFORM_CONFIG;
+  const pTypes = cfg.projectTypes || DEFAULT_CLIENT_PLATFORM_CONFIG.projectTypes;
+  const matched =
+    (projectTypeName
+      ? pTypes.find((pt) => pt.name?.toLowerCase() === String(projectTypeName).trim().toLowerCase())
+      : null) || null;
+  const rawCats =
+    matched && Array.isArray(matched.categories) && matched.categories.length > 0
+      ? matched.categories
+      : cfg.projectCategories || DEFAULT_CLIENT_PLATFORM_CONFIG.projectCategories;
+
+  return rawCats.map((c) => ({
+    name: c.name,
+    prefix: c.prefix || "DOC",
+    isRequired: c.isRequired !== undefined ? Boolean(c.isRequired) : Boolean(c.isChecklistRequired),
+    active: c.active !== false
+  }));
 }

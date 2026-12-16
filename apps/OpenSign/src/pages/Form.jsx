@@ -37,7 +37,7 @@ import {
   clearAcroFields,
   isPdfPasswordProtected
 } from "../utils/acroFieldExtractor";
-import { usePlatformConfig } from "../context/PlatformConfigContext";
+import { usePlatformConfig, getCategoriesForProjectType } from "../context/PlatformConfigContext";
 
 // `Form` render all type of Form on this basis of their provided in path
 function Form() {
@@ -55,10 +55,6 @@ const Forms = (props) => {
   const { platformConfig } = usePlatformConfig();
   const activeDocTypes = (platformConfig?.documentTypes || []).filter((d) => d.active !== false);
   const defaultDocType = activeDocTypes[0]?.name || "Contrato internacional";
-  const activeProjectCategories = (platformConfig?.projectCategories || []).filter(
-    (c) => c.active !== false
-  );
-  const defaultProjectCategory = activeProjectCategories[0]?.name || "Contrato Principal";
   const defaultExpDays = Number(platformConfig?.defaultExpirationDays) || 15;
   const defaultRemDays = Number(platformConfig?.defaultReminderDays) || 5;
 
@@ -73,9 +69,25 @@ const Forms = (props) => {
   const [selectedProjectId, setSelectedProjectId] = useState(
     location.state?.projectId || ""
   );
+  const selectedProjectObj = projectsList.find((p) => p.objectId === selectedProjectId);
+  const activeProjectCategories = getCategoriesForProjectType(
+    selectedProjectObj?.projectType || "",
+    platformConfig
+  ).filter((c) => c.active !== false);
+  const defaultProjectCategory = activeProjectCategories[0]?.name || "Contrato Principal";
+
   const [selectedDocCategory, setSelectedDocCategory] = useState(
     location.state?.documentCategory || defaultProjectCategory
   );
+
+  useEffect(() => {
+    if (selectedProjectId && activeProjectCategories.length > 0) {
+      const exists = activeProjectCategories.some((c) => c.name === selectedDocCategory);
+      if (!exists) {
+        setSelectedDocCategory(activeProjectCategories[0].name);
+      }
+    }
+  }, [selectedProjectId, selectedProjectObj?.projectType]);
   const [signers, setSigners] = useState([]);
   const [folder, setFolder] = useState({ ObjectId: "", Name: "" });
   const [formData, setFormData] = useState({

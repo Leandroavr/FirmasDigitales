@@ -25,6 +25,7 @@ export default function PlatformAdminSettings() {
   const [savingSeqKey, setSavingSeqKey] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null); // { title, message, confirmLabel, onConfirm }
+  const [selectedProjTypeIdx, setSelectedProjTypeIdx] = useState(0);
 
   useEffect(() => {
     setForm(JSON.parse(JSON.stringify(platformConfig)));
@@ -238,9 +239,8 @@ export default function PlatformAdminSettings() {
   };
 
   const addProjType = () => {
-    setForm((prev) => ({
-      ...prev,
-      projectTypes: [
+    setForm((prev) => {
+      const nextList = [
         ...(prev.projectTypes || []),
         {
           name: "Nuevo tipo de proyecto",
@@ -248,56 +248,83 @@ export default function PlatformAdminSettings() {
           digits: 2,
           format: "{PREFIX}{NUM}-{YEAR}",
           resetYearly: true,
-          active: true
+          active: true,
+          categories: [
+            { name: "Documento Principal", prefix: "DP", isRequired: true, active: true },
+            { name: "Anexo / Soporte", prefix: "ANX", isRequired: false, active: true }
+          ]
         }
-      ]
-    }));
+      ];
+      setSelectedProjTypeIdx(nextList.length - 1);
+      return { ...prev, projectTypes: nextList };
+    });
   };
 
   const removeProjType = (index) => {
     const item = form?.projectTypes?.[index];
     setConfirmModal({
       title: "Quitar tipo de proyecto",
-      message: `¿Confirmas quitar el tipo de proyecto "${item?.name || "este tipo"}"?`,
+      message: `¿Confirmas quitar el tipo de proyecto "${item?.name || "este tipo"}" y sus categorías?`,
       confirmLabel: "Quitar",
-      onConfirm: () =>
+      onConfirm: () => {
         setForm((prev) => ({
           ...prev,
           projectTypes: (prev.projectTypes || []).filter((_, i) => i !== index)
-        }))
+        }));
+        setSelectedProjTypeIdx(0);
+      }
     });
   };
 
-  // Project Categories helpers
-  const updateProjCat = (index, field, value) => {
+  // Per-Project-Type Categories helpers
+  const safeProjTypeIdx =
+    form?.projectTypes?.length > 0
+      ? Math.min(selectedProjTypeIdx, form.projectTypes.length - 1)
+      : 0;
+  const currentProjectType = form?.projectTypes?.[safeProjTypeIdx] || null;
+  const currentTypeCategories = currentProjectType?.categories || [];
+
+  const updateProjCat = (catIndex, field, value) => {
     setForm((prev) => {
-      const next = [...(prev.projectCategories || [])];
-      next[index] = { ...next[index], [field]: value };
-      return { ...prev, projectCategories: next };
+      const pTypes = [...(prev.projectTypes || [])];
+      const target = pTypes[safeProjTypeIdx];
+      if (!target) return prev;
+      const cats = [...(target.categories || [])];
+      cats[catIndex] = { ...cats[catIndex], [field]: value };
+      pTypes[safeProjTypeIdx] = { ...target, categories: cats };
+      return { ...prev, projectTypes: pTypes };
     });
   };
 
   const addProjCat = () => {
-    setForm((prev) => ({
-      ...prev,
-      projectCategories: [
-        ...(prev.projectCategories || []),
-        { name: "Nueva categoría", prefix: "CAT", isChecklistRequired: false, active: true }
-      ]
-    }));
+    setForm((prev) => {
+      const pTypes = [...(prev.projectTypes || [])];
+      const target = pTypes[safeProjTypeIdx];
+      if (!target) return prev;
+      const cats = [
+        ...(target.categories || []),
+        { name: "Nueva categoría", prefix: "CAT", isRequired: false, active: true }
+      ];
+      pTypes[safeProjTypeIdx] = { ...target, categories: cats };
+      return { ...prev, projectTypes: pTypes };
+    });
   };
 
-  const removeProjCat = (index) => {
-    const item = form?.projectCategories?.[index];
+  const removeProjCat = (catIndex) => {
+    const item = currentTypeCategories[catIndex];
     setConfirmModal({
       title: "Quitar categoría",
-      message: `¿Confirmas quitar la categoría "${item?.name || "esta categoría"}"?`,
+      message: `¿Confirmas quitar la categoría "${item?.name || "esta categoría"}" de "${currentProjectType?.name || "este tipo"}"?`,
       confirmLabel: "Quitar",
       onConfirm: () =>
-        setForm((prev) => ({
-          ...prev,
-          projectCategories: (prev.projectCategories || []).filter((_, i) => i !== index)
-        }))
+        setForm((prev) => {
+          const pTypes = [...(prev.projectTypes || [])];
+          const target = pTypes[safeProjTypeIdx];
+          if (!target) return prev;
+          const cats = (target.categories || []).filter((_, i) => i !== catIndex);
+          pTypes[safeProjTypeIdx] = { ...target, categories: cats };
+          return { ...prev, projectTypes: pTypes };
+        })
     });
   };
 
@@ -757,12 +784,15 @@ export default function PlatformAdminSettings() {
                       <th>Formato</th>
                       <th className="text-center">Reinicio Anual</th>
                       <th className="text-center">Activo</th>
+                      <th className="text-center">Categorías</th>
                       <th className="text-right">Quitar</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(form.projectTypes || []).map((pt, idx) => (
-                      <tr key={idx}>
+                    {(form.projectTypes || []).map((pt, idx) => {
+                      const isSelected = idx === safeProjTypeIdx;
+                      return (
+                      <tr key={idx} className={isSelected ? "bg-blue-50/70" : ""}>
                         <td>
                           <input
                             type="text"
@@ -826,6 +856,19 @@ export default function PlatformAdminSettings() {
                             onChange={(e) => updateProjType(idx, "active", e.target.checked)}
                           />
                         </td>
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProjTypeIdx(idx)}
+                            className={`op-btn op-btn-xs ${
+                              isSelected
+                                ? "op-btn-primary text-white"
+                                : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
+                            }`}
+                          >
+                            Configurar ({(pt.categories || []).length})
+                          </button>
+                        </td>
                         <td className="text-right">
                           <button
                             type="button"
@@ -837,31 +880,52 @@ export default function PlatformAdminSettings() {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Categorías de Documentos en Proyectos (sin numeración, código = PROY-PRE) */}
+            {/* Categorías Propias del Tipo de Proyecto Seleccionado */}
             <div className="space-y-3 pt-4 border-t border-base-200">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-base text-slate-800">
-                    Categorías de Documentos en Proyectos
+                    Categorías propias de: <span className="text-primary">{currentProjectType?.name || "—"}</span>
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Los documentos dentro de un proyecto no llevan numeración propia; su código combina el proyecto y el prefijo de categoría (ej. CTR02-26-MC).
+                    Cada tipo de proyecto tiene sus propias categorías (ej. {currentProjectType?.prefix || "CTR"}02-26-MC). Las marcadas como <strong>Obligatoria</strong> se muestran en el checklist y deben estar firmadas para completar el proyecto y habilitar el .zip.
                   </p>
                 </div>
                 <button
                   type="button"
+                  disabled={!currentProjectType}
                   onClick={addProjCat}
-                  className="op-btn op-btn-sm op-btn-primary text-white gap-1"
+                  className="op-btn op-btn-sm op-btn-primary text-white gap-1 shrink-0"
                 >
                   <i className="fa-light fa-plus"></i> Agregar Categoría
                 </button>
               </div>
+
+              {(form.projectTypes || []).length > 1 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(form.projectTypes || []).map((pt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedProjTypeIdx(idx)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                        idx === safeProjTypeIdx
+                          ? "bg-primary text-white border-primary"
+                          : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
+                      }`}
+                    >
+                      {pt.name} ({pt.prefix}) · {(pt.categories || []).length} cat.
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="op-table op-table-zebra w-full">
@@ -869,68 +933,77 @@ export default function PlatformAdminSettings() {
                     <tr className="bg-base-200/70 text-slate-700">
                       <th>Nombre de la Categoría</th>
                       <th>Prefijo</th>
-                      <th className="text-center">Incluir en Checklist</th>
+                      <th className="text-center">Obligatoria para Completar</th>
                       <th className="text-center">Activa</th>
                       <th className="text-right">Quitar</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(form.projectCategories || []).map((cat, idx) => (
-                      <tr key={idx}>
-                        <td>
-                          <input
-                            type="text"
-                            className="op-input op-input-bordered op-input-xs w-full max-w-sm"
-                            value={cat.name}
-                            onChange={(e) => updateProjCat(idx, "name", e.target.value)}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="text"
-                            className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
-                            value={cat.prefix || ""}
-                            maxLength={8}
-                            placeholder="CP"
-                            onChange={(e) =>
-                              updateProjCat(
-                                idx,
-                                "prefix",
-                                e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                              )
-                            }
-                          />
-                        </td>
-                        <td className="text-center">
-                          <input
-                            type="checkbox"
-                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                            checked={Boolean(cat.isChecklistRequired)}
-                            onChange={(e) =>
-                              updateProjCat(idx, "isChecklistRequired", e.target.checked)
-                            }
-                          />
-                        </td>
-                        <td className="text-center">
-                          <input
-                            type="checkbox"
-                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                            checked={cat.active !== false}
-                            onChange={(e) => updateProjCat(idx, "active", e.target.checked)}
-                          />
-                        </td>
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            onClick={() => removeProjCat(idx)}
-                            className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
-                            title="Eliminar categoría"
-                          >
-                            <i className="fa-light fa-trash"></i>
-                          </button>
+                    {currentTypeCategories.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="text-center py-6 text-xs text-slate-500">
+                          Este tipo de proyecto aún no tiene categorías. Pulsa &quot;+ Agregar Categoría&quot;.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      currentTypeCategories.map((cat, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            <input
+                              type="text"
+                              className="op-input op-input-bordered op-input-xs w-full max-w-sm"
+                              value={cat.name}
+                              onChange={(e) => updateProjCat(idx, "name", e.target.value)}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
+                              value={cat.prefix || ""}
+                              maxLength={8}
+                              placeholder="CP"
+                              onChange={(e) =>
+                                updateProjCat(
+                                  idx,
+                                  "prefix",
+                                  e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="text-center">
+                            <input
+                              type="checkbox"
+                              title="Obligatoria en el checklist para habilitar ZIP y completar proyecto"
+                              className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                              checked={Boolean(cat.isRequired ?? cat.isChecklistRequired)}
+                              onChange={(e) =>
+                                updateProjCat(idx, "isRequired", e.target.checked)
+                              }
+                            />
+                          </td>
+                          <td className="text-center">
+                            <input
+                              type="checkbox"
+                              className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                              checked={cat.active !== false}
+                              onChange={(e) => updateProjCat(idx, "active", e.target.checked)}
+                            />
+                          </td>
+                          <td className="text-right">
+                            <button
+                              type="button"
+                              onClick={() => removeProjCat(idx)}
+                              className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
+                              title="Eliminar categoría"
+                            >
+                              <i className="fa-light fa-trash"></i>
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
