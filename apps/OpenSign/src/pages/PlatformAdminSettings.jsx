@@ -10,10 +10,21 @@ import Loader from "../primitives/Loader";
 const TABS = [
   { id: "brand", label: "Identidad y Marca", icon: "fa-light fa-palette" },
   { id: "docTypes", label: "Tipos de Documentos", icon: "fa-light fa-file-lines" },
-  { id: "projectCats", label: "Tipos y Categorías de Proyectos", icon: "fa-light fa-folder-tree" },
+  { id: "projectCats", label: "Proyectos y Categorías", icon: "fa-light fa-folder-tree" },
   { id: "sequences", label: "Prefijos y Consecutivos", icon: "fa-light fa-hashtag" },
   { id: "operations", label: "Operación y Correos", icon: "fa-light fa-bell" }
 ];
+
+function previewProjectCode(pt) {
+  if (!pt) return "CTR01-26";
+  const prefix = (pt.prefix || "PRJ").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRJ";
+  const year = String(new Date().getFullYear()).slice(-2);
+  const num = "1".padStart(Math.max(1, parseInt(pt.digits, 10) || 2), "0");
+  return (pt.format || "{PREFIX}{NUM}-{YEAR}")
+    .replace(/\{PREFIX\}/g, prefix)
+    .replace(/\{YEAR\}/g, year)
+    .replace(/\{NUM\}/g, num);
+}
 
 export default function PlatformAdminSettings() {
   const { platformConfig, refreshPlatformConfig, applyBrandTheme } = usePlatformConfig();
@@ -753,260 +764,300 @@ export default function PlatformAdminSettings() {
         )}
 
         {activeTab === "projectCats" && (
-          <div className="space-y-8">
-            {/* Tipos de Proyectos (con numeración obligatoria) */}
-            <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Columna Izquierda: Lista interactiva de Tipos de Proyectos */}
+            <div className="lg:col-span-4 space-y-3">
               <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-bold text-base text-slate-800">
-                    Tipos de Proyectos y Prefijos (Numeración Obligatoria)
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Define los tipos de expedientes que se pueden crear y su formato de código automático (ej. CTR02-26).
-                  </p>
-                </div>
+                <h2 className="font-bold text-sm text-slate-800">Tipos de Proyectos</h2>
                 <button
                   type="button"
                   onClick={addProjType}
-                  className="op-btn op-btn-sm op-btn-primary text-white gap-1"
+                  className="op-btn op-btn-xs op-btn-primary text-white gap-1"
                 >
-                  <i className="fa-light fa-plus"></i> Agregar Tipo
+                  <i className="fa-light fa-plus"></i> Nuevo
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="op-table op-table-zebra w-full">
-                  <thead>
-                    <tr className="bg-base-200/70 text-slate-700">
-                      <th>Nombre del Tipo de Proyecto</th>
-                      <th>Prefijo</th>
-                      <th>Dígitos</th>
-                      <th>Formato</th>
-                      <th className="text-center">Reinicio Anual</th>
-                      <th className="text-center">Activo</th>
-                      <th className="text-center">Categorías</th>
-                      <th className="text-right">Quitar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(form.projectTypes || []).map((pt, idx) => {
-                      const isSelected = idx === safeProjTypeIdx;
-                      return (
-                      <tr key={idx} className={isSelected ? "bg-blue-50/70" : ""}>
-                        <td>
-                          <input
-                            type="text"
-                            className="op-input op-input-bordered op-input-xs w-full min-w-[180px]"
-                            value={pt.name}
-                            onChange={(e) => updateProjType(idx, "name", e.target.value)}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="text"
-                            className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
-                            value={pt.prefix}
-                            maxLength={8}
-                            onChange={(e) =>
-                              updateProjType(
-                                idx,
-                                "prefix",
-                                e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                              )
-                            }
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="number"
-                            min={1}
-                            max={6}
-                            className="op-input op-input-bordered op-input-xs w-16"
-                            value={pt.digits ?? 2}
-                            onChange={(e) =>
-                              updateProjType(idx, "digits", parseInt(e.target.value, 10) || 2)
-                            }
-                          />
-                        </td>
-                        <td>
-                          <select
-                            className="op-select op-select-bordered op-select-xs"
-                            value={pt.format || "{PREFIX}{NUM}-{YEAR}"}
-                            onChange={(e) => updateProjType(idx, "format", e.target.value)}
-                          >
-                            <option value="{PREFIX}{NUM}-{YEAR}">{`PRE##-yy (ej. CTR02-26)`}</option>
-                            <option value="{PREFIX}-{YEAR}-{NUM}">{`PRE-yy-## (ej. CTR-26-02)`}</option>
-                            <option value="{PREFIX}{NUM}">{`PRE## (ej. CTR02)`}</option>
-                            <option value="{PREFIX}-{NUM}">{`PRE-## (ej. CTR-02)`}</option>
-                          </select>
-                        </td>
-                        <td className="text-center">
-                          <input
-                            type="checkbox"
-                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                            checked={pt.resetYearly !== false}
-                            onChange={(e) => updateProjType(idx, "resetYearly", e.target.checked)}
-                          />
-                        </td>
-                        <td className="text-center">
-                          <input
-                            type="checkbox"
-                            className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                            checked={pt.active !== false}
-                            onChange={(e) => updateProjType(idx, "active", e.target.checked)}
-                          />
-                        </td>
-                        <td className="text-center">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedProjTypeIdx(idx)}
-                            className={`op-btn op-btn-xs ${
-                              isSelected
-                                ? "op-btn-primary text-white"
-                                : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
-                            }`}
-                          >
-                            Configurar ({(pt.categories || []).length})
-                          </button>
-                        </td>
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            onClick={() => removeProjType(idx)}
-                            className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
-                            title="Eliminar tipo de proyecto"
-                          >
-                            <i className="fa-light fa-trash"></i>
-                          </button>
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Categorías Propias del Tipo de Proyecto Seleccionado */}
-            <div className="space-y-3 pt-4 border-t border-base-200">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-bold text-base text-slate-800">
-                    Categorías propias de: <span className="text-primary">{currentProjectType?.name || "—"}</span>
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Cada tipo de proyecto tiene sus propias categorías (ej. {currentProjectType?.prefix || "CTR"}02-26-MC). Las marcadas como <strong>Obligatoria</strong> se muestran en el checklist y deben estar firmadas para completar el proyecto y habilitar el .zip.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={!currentProjectType}
-                  onClick={addProjCat}
-                  className="op-btn op-btn-sm op-btn-primary text-white gap-1 shrink-0"
-                >
-                  <i className="fa-light fa-plus"></i> Agregar Categoría
-                </button>
-              </div>
-
-              {(form.projectTypes || []).length > 1 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {(form.projectTypes || []).map((pt, idx) => (
+              <div className="space-y-2">
+                {(form.projectTypes || []).map((pt, idx) => {
+                  const isSelected = idx === safeProjTypeIdx;
+                  const cats = pt.categories || [];
+                  const reqCount = cats.filter(
+                    (c) => c.active !== false && (c.isRequired ?? c.isChecklistRequired)
+                  ).length;
+                  const sampleCode = previewProjectCode(pt);
+                  return (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setSelectedProjTypeIdx(idx)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                        idx === safeProjTypeIdx
-                          ? "bg-primary text-white border-primary"
-                          : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
+                      className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                        isSelected
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-sm"
+                          : "border-base-300 bg-base-100 hover:bg-base-200/60"
                       }`}
                     >
-                      {pt.name} ({pt.prefix}) · {(pt.categories || []).length} cat.
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-semibold text-sm truncate ${
+                              pt.active === false ? "line-through text-slate-400" : "text-slate-800"
+                            }`}
+                          >
+                            {pt.name || "Sin nombre"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500">
+                          <span className="font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                            {sampleCode}
+                          </span>
+                          <span>
+                            {cats.length} cat. · {reqCount} oblig.
+                          </span>
+                        </div>
+                      </div>
+                      <i
+                        className={`fa-light fa-chevron-right text-xs transition-transform ${
+                          isSelected ? "text-primary translate-x-0.5" : "text-slate-300"
+                        }`}
+                      ></i>
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Columna Derecha: Editor del Tipo seleccionado + sus Categorías */}
+            <div className="lg:col-span-8">
+              {!currentProjectType ? (
+                <div className="text-center py-12 border border-dashed border-base-300 rounded-xl text-sm text-slate-500">
+                  Crea o selecciona un tipo de proyecto para configurarlo.
+                </div>
+              ) : (
+                <div className="rounded-xl border border-base-300 bg-base-200/30 p-4 space-y-4">
+                  {/* Cabecera del Tipo Seleccionado */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-300">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="font-bold text-base text-slate-800">
+                        {currentProjectType.name || "Nuevo tipo"}
+                      </span>
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-white">
+                        {previewProjectCode(currentProjectType)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateProjType(
+                            safeProjTypeIdx,
+                            "active",
+                            currentProjectType.active === false
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          currentProjectType.active !== false
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-100 text-slate-500 border-slate-200"
+                        }`}
+                      >
+                        {currentProjectType.active !== false ? "Activo" : "Inactivo"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeProjType(safeProjTypeIdx)}
+                        className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
+                        title="Eliminar tipo de proyecto"
+                      >
+                        <i className="fa-light fa-trash"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Parámetros de código del Tipo */}
+                  <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="col-span-2 sm:col-span-4">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Nombre
+                      </label>
+                      <input
+                        type="text"
+                        className="op-input op-input-bordered op-input-xs w-full bg-white"
+                        value={currentProjectType.name}
+                        onChange={(e) => updateProjType(safeProjTypeIdx, "name", e.target.value)}
+                      />
+                    </div>
+                    <div className="col-span-1 sm:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Prefijo
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={8}
+                        className="op-input op-input-bordered op-input-xs w-full bg-white font-mono uppercase"
+                        value={currentProjectType.prefix}
+                        onChange={(e) =>
+                          updateProjType(
+                            safeProjTypeIdx,
+                            "prefix",
+                            e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="col-span-1 sm:col-span-2">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Dígitos
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={6}
+                        className="op-input op-input-bordered op-input-xs w-full bg-white"
+                        value={currentProjectType.digits ?? 2}
+                        onChange={(e) =>
+                          updateProjType(
+                            safeProjTypeIdx,
+                            "digits",
+                            parseInt(e.target.value, 10) || 2
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-4">
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Formato (numeración obligatoria)
+                      </label>
+                      <select
+                        className="op-select op-select-bordered op-select-xs w-full bg-white"
+                        value={currentProjectType.format || "{PREFIX}{NUM}-{YEAR}"}
+                        onChange={(e) => updateProjType(safeProjTypeIdx, "format", e.target.value)}
+                      >
+                        <option value="{PREFIX}{NUM}-{YEAR}">{`PRE##-yy (ej. CTR01-26)`}</option>
+                        <option value="{PREFIX}-{YEAR}-{NUM}">{`PRE-yy-## (ej. CTR-26-01)`}</option>
+                        <option value="{PREFIX}{NUM}">{`PRE## (ej. CTR01)`}</option>
+                        <option value="{PREFIX}-{NUM}">{`PRE-## (ej. CTR-01)`}</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2 sm:col-span-12 pt-0.5">
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-600">
+                        <input
+                          type="checkbox"
+                          className="op-checkbox op-checkbox-xs op-checkbox-primary"
+                          checked={currentProjectType.resetYearly !== false}
+                          onChange={(e) =>
+                            updateProjType(safeProjTypeIdx, "resetYearly", e.target.checked)
+                          }
+                        />
+                        <span>Reiniciar numeración cada año</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Categorías del Tipo Seleccionado */}
+                  <div className="pt-3 border-t border-base-300 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Categorías ({currentTypeCategories.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={addProjCat}
+                        className="op-btn op-btn-xs op-btn-primary text-white gap-1"
+                      >
+                        <i className="fa-light fa-plus"></i> Agregar Categoría
+                      </button>
+                    </div>
+
+                    {currentTypeCategories.length === 0 ? (
+                      <div className="text-center py-6 bg-white rounded-lg border border-dashed border-base-300 text-xs text-slate-500">
+                        Sin categorías. Agrega al menos una para clasificar documentos.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {currentTypeCategories.map((cat, idx) => {
+                          const isReq = Boolean(cat.isRequired ?? cat.isChecklistRequired);
+                          const isActive = cat.active !== false;
+                          const docPreview = `${previewProjectCode(currentProjectType)}-${
+                            (cat.prefix || "DOC").toUpperCase() || "DOC"
+                          }`;
+                          return (
+                            <div
+                              key={idx}
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-white px-3 py-2 rounded-lg border border-base-300"
+                            >
+                              <input
+                                type="text"
+                                placeholder="Nombre de categoría"
+                                className="op-input op-input-bordered op-input-xs flex-1 min-w-[140px]"
+                                value={cat.name}
+                                onChange={(e) => updateProjCat(idx, "name", e.target.value)}
+                              />
+                              <input
+                                type="text"
+                                placeholder="PRE"
+                                maxLength={8}
+                                title={`Ejemplo de código: ${docPreview}`}
+                                className="op-input op-input-bordered op-input-xs w-16 font-mono uppercase text-center"
+                                value={cat.prefix || ""}
+                                onChange={(e) =>
+                                  updateProjCat(
+                                    idx,
+                                    "prefix",
+                                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+                                  )
+                                }
+                              />
+                              <span
+                                className="hidden xl:inline-block font-mono text-[11px] text-slate-400 min-w-[95px] truncate"
+                                title="Ejemplo en documento"
+                              >
+                                {docPreview}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateProjCat(idx, "isRequired", !isReq)}
+                                title={
+                                  isReq
+                                    ? "Obligatoria para completar el proyecto y habilitar .zip"
+                                    : "Opcional (no bloquea el cierre ni el .zip)"
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 ${
+                                  isReq
+                                    ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"
+                                    : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200"
+                                }`}
+                              >
+                                {isReq ? "★ Obligatoria" : "Opcional"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateProjCat(idx, "active", !isActive)}
+                                title={isActive ? "Categoría activa" : "Categoría oculta"}
+                                className={`px-2 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 ${
+                                  isActive
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                    : "bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200"
+                                }`}
+                              >
+                                {isActive ? "Activa" : "Oculta"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeProjCat(idx)}
+                                className="op-btn op-btn-xs op-btn-ghost text-red-500 hover:bg-red-50 shrink-0"
+                                title="Eliminar categoría"
+                              >
+                                <i className="fa-light fa-trash"></i>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
-
-              <div className="overflow-x-auto">
-                <table className="op-table op-table-zebra w-full">
-                  <thead>
-                    <tr className="bg-base-200/70 text-slate-700">
-                      <th>Nombre de la Categoría</th>
-                      <th>Prefijo</th>
-                      <th className="text-center">Obligatoria para Completar</th>
-                      <th className="text-center">Activa</th>
-                      <th className="text-right">Quitar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {currentTypeCategories.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="text-center py-6 text-xs text-slate-500">
-                          Este tipo de proyecto aún no tiene categorías. Pulsa &quot;+ Agregar Categoría&quot;.
-                        </td>
-                      </tr>
-                    ) : (
-                      currentTypeCategories.map((cat, idx) => (
-                        <tr key={idx}>
-                          <td>
-                            <input
-                              type="text"
-                              className="op-input op-input-bordered op-input-xs w-full max-w-sm"
-                              value={cat.name}
-                              onChange={(e) => updateProjCat(idx, "name", e.target.value)}
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="text"
-                              className="op-input op-input-bordered op-input-xs w-20 font-mono uppercase"
-                              value={cat.prefix || ""}
-                              maxLength={8}
-                              placeholder="CP"
-                              onChange={(e) =>
-                                updateProjCat(
-                                  idx,
-                                  "prefix",
-                                  e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")
-                                )
-                              }
-                            />
-                          </td>
-                          <td className="text-center">
-                            <input
-                              type="checkbox"
-                              title="Obligatoria en el checklist para habilitar ZIP y completar proyecto"
-                              className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                              checked={Boolean(cat.isRequired ?? cat.isChecklistRequired)}
-                              onChange={(e) =>
-                                updateProjCat(idx, "isRequired", e.target.checked)
-                              }
-                            />
-                          </td>
-                          <td className="text-center">
-                            <input
-                              type="checkbox"
-                              className="op-checkbox op-checkbox-xs op-checkbox-primary"
-                              checked={cat.active !== false}
-                              onChange={(e) => updateProjCat(idx, "active", e.target.checked)}
-                            />
-                          </td>
-                          <td className="text-right">
-                            <button
-                              type="button"
-                              onClick={() => removeProjCat(idx)}
-                              className="op-btn op-btn-xs op-btn-ghost text-red-600 hover:bg-red-50"
-                              title="Eliminar categoría"
-                            >
-                              <i className="fa-light fa-trash"></i>
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
         )}
