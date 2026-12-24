@@ -82,6 +82,7 @@
   "sidebar": {
     "Dashboard": "Panel",
     "Proyectos": "Proyectos",
+    "Plataforma": "Configuración General",
     "Sign yourself": "Firma tu mismo",
     "Request signatures": "Solicitar firmas",
     "Templates": "Plantillas",
@@ -122,7 +123,8 @@
       "Preferences": "Preferencias",
       "Teams": "Equipos",
       "Team-update-successfully": "Equipo actualizado correctamente.",
-      "Users": "Usuarios"
+      "Users": "Usuarios",
+      "Plataforma": "Plataforma"
     },
     "Global SMTP": "SMTP Global",
     "Other Documents": "Documentos de otros usuarios",

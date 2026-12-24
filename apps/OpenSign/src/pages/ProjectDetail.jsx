@@ -6,7 +6,6 @@ import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import {
   getProjectByIdApi,
-  updateProjectApi,
   purgeDocumentApi,
   getUnassignedDocumentsApi,
   assignDocumentToProjectApi,
@@ -15,13 +14,12 @@ import {
 import CreateProjectModal from "../components/projects/CreateProjectModal";
 import DeleteProjectModal from "../components/projects/DeleteProjectModal";
 import Loader from "../primitives/Loader";
+import { usePlatformConfig, getCategoriesForProjectType } from "../context/PlatformConfigContext";
 
-const STANDARD_CATEGORIES = [
+const FALLBACK_STANDARD_CATEGORIES = [
   "Contrato Principal",
-  "Anexo / Suplemento",
   "Dictamen Jurídico",
-  "Aval Financiero",
-  "Ficha de Cliente / Proveedor"
+  "Aval Financiero"
 ];
 
 function sanitizeFilename(str) {
@@ -35,7 +33,28 @@ function sanitizeFilename(str) {
 export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { platformConfig } = usePlatformConfig();
   const [project, setProject] = useState(null);
+
+  const projectCategoriesList =
+    Array.isArray(project?.projectCategories) && project.projectCategories.length > 0
+      ? project.projectCategories.filter((c) => c.active !== false)
+      : getCategoriesForProjectType(project?.projectType || "", platformConfig).filter(
+          (c) => c.active !== false
+        );
+
+  const checklistCategories = projectCategoriesList
+    .filter((c) => c.isRequired === true || c.isChecklistRequired === true)
+    .map((c) => c.name);
+  const modalCategories =
+    projectCategoriesList.length > 0
+      ? projectCategoriesList.map((c) => c.name)
+      : [...FALLBACK_STANDARD_CATEGORIES, "Otro Soporte"];
+
+  const activeDocTypes = (platformConfig?.documentTypes || []).filter((dt) => dt.active !== false);
+  const [unlinkDocType, setUnlinkDocType] = useState(
+    activeDocTypes[0]?.name || "Contrato internacional"
+  );
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -88,6 +107,9 @@ export default function ProjectDetail() {
   const openAddDocModal = async () => {
     setAddDocTab("new");
     setSelectedExistingDocId("");
+    if (modalCategories.length > 0 && !modalCategories.includes(docCategory)) {
+      setDocCategory(modalCategories[0]);
+    }
     setIsAddDocOpen(true);
   };
 
@@ -111,19 +133,6 @@ export default function ProjectDetail() {
     }
   };
 
-  const handleStatusChange = async (newStatus) => {
-    try {
-      await updateProjectApi({ projectId: id, status: newStatus });
-      showFeedback("success", "Estado del proyecto actualizado correctamente.");
-      fetchDetail();
-    } catch (err) {
-      showFeedback(
-        "error",
-        err?.response?.data?.error || "Solo el propietario o Superadmin puede actualizar el estado."
-      );
-    }
-  };
-
   const handleDeleteDraftDoc = (doc) => {
     setDocConfirmModal({ mode: "delete", doc });
   };
@@ -142,7 +151,11 @@ export default function ProjectDetail() {
         await purgeDocumentApi(doc.objectId);
         showFeedback("success", `Documento "${doc.Name || "Sin título"}" eliminado definitivamente.`);
       } else {
-        await assignDocumentToProjectApi({ documentId: doc.objectId, projectId: null });
+        await assignDocumentToProjectApi({
+          documentId: doc.objectId,
+          projectId: null,
+          documentType: doc.previousDocumentType ? undefined : unlinkDocType
+        });
         showFeedback("success", `Documento "${doc.Name || "Sin título"}" desasociado del proyecto.`);
       }
       setDocConfirmModal(null);
@@ -230,6 +243,11 @@ export default function ProjectDetail() {
 
   const handleDownloadZip = async () => {
     if (downloadingZip) return;
+    const reqCats = checklistCategories;
+    const doneCats = new Set(
+      documents.filter((d) => d.IsCompleted === true).map((d) => d.documentCategory).filter(Boolean)
+    );
+    if (reqCats.some((cat) => !doneCats.has(cat))) return;
     const signedDocs = documents.filter((d) => d.IsCompleted && (d.SignedUrl || d.URL));
     if (signedDocs.length === 0) return;
     setDownloadingZip(true);
@@ -427,9 +445,25 @@ export default function ProjectDetail() {
   const completedDocs = documents.filter((d) => d.IsCompleted).length;
   const pct = totalDocs > 0 ? Math.round((completedDocs / totalDocs) * 100) : 0;
   const canManage = project.canManage || project.isOwner;
-  const presentCategories = new Set(documents.map((d) => d.documentCategory).filter(Boolean));
-  const showCompleteBanner =
-    canManage && totalDocs > 0 && pct === 100 && project.status === "In_Progress";
+  const completedCategories = new Set(
+    documents.filter((d) => d.IsCompleted === true).map((d) => d.documentCategory).filter(Boolean)
+  );
+  const uploadedCategories = new Set(
+    documents.map((d) => d.documentCategory).filter(Boolean)
+  );
+  const missingRequiredCategories = checklistCategories.filter(
+    (cat) => !completedCategories.has(cat)
+  );
+  const canDownloadZip =
+    completedDocs > 0 && missingRequiredCategories.length === 0;
+  const zipDisabledReason =
+    missingRequiredCategories.length > 0
+      ? `Faltan documentos completados en categorías obligatorias: ${missingRequiredCategories.join(", ")}`
+      : completedDocs === 0
+      ? "Disponible cuando haya al menos un documento firmado"
+      : downloadingZip
+      ? "Generando expediente ZIP..."
+      : "Descargar todos los documentos firmados en .zip";
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
@@ -443,25 +477,13 @@ export default function ProjectDetail() {
         </button>
         <div className="flex flex-wrap gap-2">
           <span
-            className={completedDocs === 0 || downloadingZip ? "inline-block cursor-not-allowed" : "inline-block"}
-            title={
-              completedDocs === 0
-                ? "Disponible cuando haya al menos un documento firmado"
-                : downloadingZip
-                ? "Generando expediente ZIP..."
-                : "Descargar todos los documentos firmados en .zip"
-            }
+            className={!canDownloadZip || downloadingZip ? "inline-block cursor-not-allowed" : "inline-block"}
+            title={zipDisabledReason}
           >
             <button
               onClick={handleDownloadZip}
-              disabled={completedDocs === 0 || downloadingZip}
-              title={
-                completedDocs === 0
-                  ? "Disponible cuando haya al menos un documento firmado"
-                  : downloadingZip
-                  ? "Generando expediente ZIP..."
-                  : "Descargar todos los documentos firmados en .zip"
-              }
+              disabled={!canDownloadZip || downloadingZip}
+              title={zipDisabledReason}
               className="op-btn op-btn-sm bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 hover:text-slate-900 disabled:bg-slate-200/80 disabled:text-slate-500 disabled:border-slate-300 disabled:opacity-100 disabled:pointer-events-auto disabled:cursor-not-allowed gap-1.5"
             >
               <i className="fa-light fa-file-zipper"></i>
@@ -523,24 +545,6 @@ export default function ProjectDetail() {
         </div>
       )}
 
-      {/* Sugerencia de cierre automático al 100% */}
-      {showCompleteBanner && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 shadow-sm">
-          <div className="flex items-center gap-2.5 text-sm">
-            <i className="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
-            <span>
-              <strong>¡Expediente al 100%!</strong> Todos los documentos de este contrato están firmados.
-            </span>
-          </div>
-          <button
-            onClick={() => handleStatusChange("Completed")}
-            className="op-btn op-btn-xs sm:op-btn-sm bg-emerald-600 hover:bg-emerald-700 text-white border-none shrink-0"
-          >
-            Marcar como Completado
-          </button>
-        </div>
-      )}
-
       {/* Cabecera del Expediente */}
       <div className="bg-base-100 rounded-xl border border-base-300 p-5 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
@@ -571,25 +575,29 @@ export default function ProjectDetail() {
           </div>
 
           <div className="flex flex-col items-start md:items-end gap-2">
-            {canManage ? (
-              <select
-                className="op-select op-select-bordered op-select-sm text-slate-700"
-                value={project.status || "In_Progress"}
-                onChange={(e) => handleStatusChange(e.target.value)}
-              >
-                <option value="Draft">Estado: Borrador</option>
-                <option value="In_Progress">Estado: En Progreso</option>
-                <option value="Completed">Estado: Completado</option>
-              </select>
-            ) : (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-300">
-                {project.status === "Completed"
-                  ? "Completado"
+            <span
+              title="El estado se actualiza automáticamente al completarse las categorías obligatorias"
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                project.status === "Completed"
+                  ? "bg-emerald-100 text-emerald-800 border-emerald-300"
                   : project.status === "Draft"
-                  ? "Borrador"
-                  : "En Progreso"}
-              </span>
-            )}
+                  ? "bg-slate-100 text-slate-700 border-slate-300"
+                  : "bg-blue-100 text-blue-800 border-blue-300"
+              }`}
+            >
+              <i
+                className={`fa-solid ${
+                  project.status === "Completed"
+                    ? "fa-circle-check text-emerald-600"
+                    : "fa-clock text-blue-600"
+                } text-[11px]`}
+              ></i>
+              {project.status === "Completed"
+                ? "Completado"
+                : project.status === "Draft"
+                ? "Borrador"
+                : "En Progreso"}
+            </span>
             <div className="flex items-center gap-2 text-xs text-base-content/70">
               <progress
                 className={`op-progress w-28 ${
@@ -638,31 +646,51 @@ export default function ProjectDetail() {
         </div>
       </div>
 
-      {/* Checklist visual de cobertura documental */}
+      {/* Checklist visual de categorías obligatorias */}
       <div className="bg-base-100 rounded-xl border border-base-300 px-4 py-3 shadow-sm flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">
-          Cobertura documental:
+          Categorías obligatorias:
         </span>
-        {STANDARD_CATEGORIES.map((cat) => {
-          const hasCat = presentCategories.has(cat);
-          return (
-            <span
-              key={cat}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
-                hasCat
-                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                  : "bg-slate-100 text-slate-500 border-slate-200"
-              }`}
-            >
-              <i
-                className={`fa-solid ${
-                  hasCat ? "fa-circle-check text-emerald-600" : "fa-circle text-slate-300"
-                } text-[11px]`}
-              ></i>
-              {cat}
-            </span>
-          );
-        })}
+        {checklistCategories.length === 0 ? (
+          <span className="text-xs text-slate-500">
+            Este tipo de proyecto no tiene categorías obligatorias configuradas.
+          </span>
+        ) : (
+          checklistCategories.map((cat) => {
+            const isCompletedCat = completedCategories.has(cat);
+            const isUploadedPending = !isCompletedCat && uploadedCategories.has(cat);
+            return (
+              <span
+                key={cat}
+                title={
+                  isCompletedCat
+                    ? "Documento firmado y completado"
+                    : isUploadedPending
+                    ? "Documento cargado, pendiente de completar firmas"
+                    : "Falta subir y firmar un documento en esta categoría"
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+                  isCompletedCat
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : isUploadedPending
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-slate-100 text-slate-500 border-slate-200"
+                }`}
+              >
+                <i
+                  className={`fa-solid ${
+                    isCompletedCat
+                      ? "fa-circle-check text-emerald-600"
+                      : isUploadedPending
+                      ? "fa-clock text-amber-500"
+                      : "fa-circle text-slate-300"
+                  } text-[11px]`}
+                ></i>
+                {cat}
+              </span>
+            );
+          })
+        )}
       </div>
 
       {/* Matriz de Documentos del Expediente */}
@@ -707,7 +735,16 @@ export default function ProjectDetail() {
 
                   return (
                     <tr key={doc.objectId}>
-                      <td className="font-medium text-slate-800 min-w-[200px]">{doc.Name || "Sin título"}</td>
+                      <td className="font-medium text-slate-800 min-w-[200px]">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {doc.documentCode && (
+                            <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              {doc.documentCode}
+                            </span>
+                          )}
+                          <span>{doc.Name || "Sin título"}</span>
+                        </div>
+                      </td>
                       <td className="whitespace-nowrap">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300">
                           {doc.documentCategory || "General"}
@@ -857,12 +894,11 @@ export default function ProjectDetail() {
                 value={docCategory}
                 onChange={(e) => setDocCategory(e.target.value)}
               >
-                <option value="Contrato Principal">Contrato Principal</option>
-                <option value="Anexo / Suplemento">Anexo / Suplemento</option>
-                <option value="Dictamen Jurídico">Dictamen Jurídico</option>
-                <option value="Aval Financiero">Aval Financiero</option>
-                <option value="Ficha de Cliente / Proveedor">Ficha de Cliente / Proveedor</option>
-                <option value="Otro Soporte">Otro Soporte</option>
+                {modalCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -993,15 +1029,48 @@ export default function ProjectDetail() {
                 </p>
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
-                <p>
-                  ¿Desasociar <strong>"{docConfirmModal.doc?.Name || "Sin título"}"</strong> de este
-                  proyecto?
-                </p>
-                <p>
-                  El documento no se eliminará; permanecerá disponible en la plataforma como documento
-                  independiente.
-                </p>
+              <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+                  <p>
+                    ¿Desasociar <strong>"{docConfirmModal.doc?.Name || "Sin título"}"</strong> de este
+                    proyecto?
+                  </p>
+                  {docConfirmModal.doc?.previousDocumentType ? (
+                    <p>
+                      El documento recuperará su tipo estándar anterior (
+                      <strong>{docConfirmModal.doc.previousDocumentType}</strong>) y su código
+                      correspondiente.
+                    </p>
+                  ) : (
+                    <p>
+                      Como este documento se creó dentro del proyecto, debes asignarle un Tipo de
+                      Documento estándar para moverlo fuera del expediente.
+                    </p>
+                  )}
+                </div>
+
+                {!docConfirmModal.doc?.previousDocumentType && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Tipo de Documento Estándar <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      className="op-select op-select-bordered op-select-sm w-full text-slate-700"
+                      value={unlinkDocType}
+                      onChange={(e) => setUnlinkDocType(e.target.value)}
+                    >
+                      {activeDocTypes.length > 0 ? (
+                        activeDocTypes.map((dt) => (
+                          <option key={dt.name} value={dt.name}>
+                            {dt.name} {dt.prefix ? `(${dt.prefix})` : ""}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="Contrato internacional">Contrato internacional</option>
+                      )}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 

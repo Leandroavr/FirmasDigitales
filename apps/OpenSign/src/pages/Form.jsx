@@ -37,6 +37,7 @@ import {
   clearAcroFields,
   isPdfPasswordProtected
 } from "../utils/acroFieldExtractor";
+import { usePlatformConfig, getCategoriesForProjectType } from "../context/PlatformConfigContext";
 
 // `Form` render all type of Form on this basis of their provided in path
 function Form() {
@@ -51,7 +52,13 @@ function Form() {
 }
 
 const Forms = (props) => {
-  const appName = "OpenSign™";
+  const { platformConfig } = usePlatformConfig();
+  const activeDocTypes = (platformConfig?.documentTypes || []).filter((d) => d.active !== false);
+  const defaultDocType = activeDocTypes[0]?.name || "Contrato internacional";
+  const defaultExpDays = Number(platformConfig?.defaultExpirationDays) || 15;
+  const defaultRemDays = Number(platformConfig?.defaultReminderDays) || 5;
+
+  const appName = platformConfig?.platformName || "OpenSign™";
   const { t } = useTranslation();
   const abortController = new AbortController();
   const inputFileRef = useRef(null);
@@ -62,22 +69,38 @@ const Forms = (props) => {
   const [selectedProjectId, setSelectedProjectId] = useState(
     location.state?.projectId || ""
   );
+  const selectedProjectObj = projectsList.find((p) => p.objectId === selectedProjectId);
+  const activeProjectCategories = getCategoriesForProjectType(
+    selectedProjectObj?.projectType || "",
+    platformConfig
+  ).filter((c) => c.active !== false);
+  const defaultProjectCategory = activeProjectCategories[0]?.name || "Contrato Principal";
+
   const [selectedDocCategory, setSelectedDocCategory] = useState(
-    location.state?.documentCategory || "Contrato Principal"
+    location.state?.documentCategory || defaultProjectCategory
   );
+
+  useEffect(() => {
+    if (selectedProjectId && activeProjectCategories.length > 0) {
+      const exists = activeProjectCategories.some((c) => c.name === selectedDocCategory);
+      if (!exists) {
+        setSelectedDocCategory(activeProjectCategories[0].name);
+      }
+    }
+  }, [selectedProjectId, selectedProjectObj?.projectType]);
   const [signers, setSigners] = useState([]);
   const [folder, setFolder] = useState({ ObjectId: "", Name: "" });
   const [formData, setFormData] = useState({
     Name: "",
-    DocumentType: "Contrato internacional",
+    DocumentType: defaultDocType,
     Description: "",
     Note: "",
-    TimeToCompleteDays: 15,
+    TimeToCompleteDays: defaultExpDays,
     SendinOrder: "false",
     SendInOrderStrict: "false",
     password: "",
     file: "",
-    remindOnceInEvery: 5,
+    remindOnceInEvery: defaultRemDays,
     autoreminder: false,
     IsEnableOTP: "false",
     IsTourEnabled: "false",
@@ -444,10 +467,12 @@ const Forms = (props) => {
         const currentUser = Parse.User.current();
         const object = new Parse.Object(props.Cls);
         object.set("Name", formData?.Name);
-        object.set(
-          "DocumentType",
-          formData?.DocumentType || "Contrato internacional"
-        );
+        if (!selectedProjectId) {
+          object.set(
+            "DocumentType",
+            formData?.DocumentType || defaultDocType
+          );
+        }
         object.set("Description", formData?.Description);
         const defaultNote =
           props.title === "Sign Yourself"
@@ -601,15 +626,15 @@ const Forms = (props) => {
               : true;
           setFormData({
             Name: "",
-            DocumentType: "Contrato internacional",
+            DocumentType: defaultDocType,
             Description: "",
             Note: "",
-            TimeToCompleteDays: 15,
+            TimeToCompleteDays: defaultExpDays,
             SendinOrder: sendinorder,
             password: "",
             file: "",
             NotifyOnSignatures: notifySign,
-            remindOnceInEvery: 5,
+            remindOnceInEvery: defaultRemDays,
             autoreminder: false,
             IsEnableOTP: "false",
             IsTourEnabled: istourenabled,
@@ -693,14 +718,14 @@ const Forms = (props) => {
         : true;
     let obj = {
       Name: "",
-      DocumentType: "Contrato internacional",
+      DocumentType: defaultDocType,
       Description: "",
       Note: "",
-      TimeToCompleteDays: 15,
+      TimeToCompleteDays: defaultExpDays,
       SendinOrder: sendinorder,
       password: "",
       file: "",
-      remindOnceInEvery: 5,
+      remindOnceInEvery: defaultRemDays,
       autoreminder: false,
       IsEnableOTP: "false",
       IsTourEnabled: istourenabled,
@@ -966,27 +991,39 @@ const Forms = (props) => {
                 required
               />
             </div>
-            <div className="text-xs mt-2">
-              <label className="block">
-                Tipo de documento
-                <span className="text-red-500 text-[13px]">*</span>
-              </label>
-              <select
-                name="DocumentType"
-                className="op-select op-select-bordered op-select-sm focus:outline-none hover:border-base-content w-full text-xs"
-                value={formData.DocumentType || "Contrato internacional"}
-                onChange={(e) => handleStrInput(e)}
-                required
-              >
-                <option value="Contrato internacional">Contrato internacional</option>
-                <option value="Contrato de prestación de servicios">Contrato de prestación de servicios</option>
-                <option value="Acuerdo de confidencialidad (NDA)">Acuerdo de confidencialidad (NDA)</option>
-                <option value="Poder notarial / Carta poder">Poder notarial / Carta poder</option>
-                <option value="Acta de entrega y recepción">Acta de entrega y recepción</option>
-                <option value="Memorando / Resolución">Memorando / Resolución</option>
-                <option value="Otro">Otro</option>
-              </select>
-            </div>
+            {!selectedProjectId && (
+              <div className="text-xs mt-2">
+                <label className="block">
+                  Tipo de documento
+                  <span className="text-red-500 text-[13px]">*</span>
+                </label>
+                <select
+                  name="DocumentType"
+                  className="op-select op-select-bordered op-select-sm focus:outline-none hover:border-base-content w-full text-xs"
+                  value={formData.DocumentType || defaultDocType}
+                  onChange={(e) => handleStrInput(e)}
+                  required={!selectedProjectId}
+                >
+                  {activeDocTypes.length > 0 ? (
+                    activeDocTypes.map((dt) => (
+                      <option key={dt.name} value={dt.name}>
+                        {dt.name} {dt.prefix ? `(${dt.prefix})` : ""}
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="Contrato internacional">Contrato internacional</option>
+                      <option value="Contrato de prestación de servicios">Contrato de prestación de servicios</option>
+                      <option value="Acuerdo de confidencialidad (NDA)">Acuerdo de confidencialidad (NDA)</option>
+                      <option value="Poder notarial / Carta poder">Poder notarial / Carta poder</option>
+                      <option value="Acta de entrega y recepción">Acta de entrega y recepción</option>
+                      <option value="Memorando / Resolución">Memorando / Resolución</option>
+                      <option value="Otro">Otro</option>
+                    </>
+                  )}
+                </select>
+              </div>
+            )}
             <div className="text-xs mt-2">
               <label className="block">{t("description")}</label>
               <input
@@ -1034,12 +1071,22 @@ const Forms = (props) => {
                       value={selectedDocCategory}
                       onChange={(e) => setSelectedDocCategory(e.target.value)}
                     >
-                      <option value="Contrato Principal">Contrato Principal</option>
-                      <option value="Anexo / Suplemento">Anexo / Suplemento</option>
-                      <option value="Dictamen Jurídico">Dictamen Jurídico</option>
-                      <option value="Aval Financiero">Aval Financiero</option>
-                      <option value="Ficha de Cliente / Proveedor">Ficha de Cliente / Proveedor</option>
-                      <option value="Otro Soporte">Otro Soporte</option>
+                      {activeProjectCategories.length > 0 ? (
+                        activeProjectCategories.map((cat) => (
+                          <option key={cat.name} value={cat.name}>
+                            {cat.name}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          <option value="Contrato Principal">Contrato Principal</option>
+                          <option value="Anexo / Suplemento">Anexo / Suplemento</option>
+                          <option value="Dictamen Jurídico">Dictamen Jurídico</option>
+                          <option value="Aval Financiero">Aval Financiero</option>
+                          <option value="Ficha de Cliente / Proveedor">Ficha de Cliente / Proveedor</option>
+                          <option value="Otro Soporte">Otro Soporte</option>
+                        </>
+                      )}
                     </select>
                   </div>
                 )}

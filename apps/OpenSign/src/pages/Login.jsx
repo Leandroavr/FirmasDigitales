@@ -21,10 +21,11 @@ import {
 import Loader from "../primitives/Loader";
 import { useTranslation } from "react-i18next";
 import { startUserSession, validateSessionOnStartup, endUserSession } from "../utils/sessionManager";
+import { usePlatformConfig } from "../context/PlatformConfigContext";
 
 function Login() {
-  const appName =
-    "OpenSign™";
+  const { platformConfig, refreshPlatformConfig } = usePlatformConfig();
+  const appName = platformConfig?.platformName || "OpenSign™";
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -83,8 +84,14 @@ function Login() {
     }
   };
 
-  const showToast = (type, msg) => {
-    setState((prev) => ({ ...prev, loading: false, alertType: type, alertMsg: msg }));
+  const showToast = (type, msg, clearPassword = false) => {
+    setState((prev) => ({
+      ...prev,
+      loading: false,
+      alertType: type,
+      alertMsg: msg,
+      ...(clearPassword ? { password: "" } : {})
+    }));
     if (type !== "danger") {
       setTimeout(() => {
         setState((prev) => ({ ...prev, alertMsg: "" }));
@@ -107,6 +114,7 @@ function Login() {
       setImage(appInfo?.applogo || undefined);
     }
     dispatch(fetchAppInfo());
+    refreshPlatformConfig();
 
     // Validar si la sesión sigue activa (inactividad < 30min y navegador no cerrado)
     const isSessionValid = validateSessionOnStartup();
@@ -137,7 +145,7 @@ function Login() {
       localStorage.setItem("appLogo", appInfo.applogo);
       const _user = await Parse.Cloud.run("loginuser", { email, password });
       if (!_user) {
-        setState({ ...state, loading: false });
+        setState((prev) => ({ ...prev, loading: false, password: "" }));
         return;
       }
       if (state.rememberMe) {
@@ -152,16 +160,20 @@ function Login() {
         await continueLoginFlow();
       } catch (error) {
         console.error("Error checking 2FA status:", error);
-        showToast("danger", t("something-went-wrong-mssg"));
+        showToast("danger", t("something-went-wrong-mssg"), true);
       }
     } catch (error) {
       console.error("Error while logging in user", error);
       if (error?.code === 1001) {
-        showToast("danger", t("action-prohibited"));
+        showToast("danger", t("action-prohibited"), true);
       } else if (error?.message) {
-        showToast("danger", error.message);
+        showToast("danger", error.message, true);
       } else {
-        showToast("danger", "Usuario o contraseña incorrectos. Por favor, verifique sus credenciales.");
+        showToast(
+          "danger",
+          "Usuario o contraseña incorrectos. Por favor, verifique sus credenciales.",
+          true
+        );
       }
     }
   };
@@ -505,15 +517,19 @@ function Login() {
                 <div className="lg:col-span-6 xl:col-span-6">
                   {/* Logo e Identidad Corporativa */}
                   <div className="flex items-center gap-3 mb-6 sm:mb-8">
-                    {image && (
+                    {(platformConfig?.logoUrl || image) && (
                       <img
-                        src={image}
+                        src={platformConfig?.logoUrl || image}
                         className="object-contain h-10 sm:h-12 max-w-[180px]"
-                        alt="Logo Brascuba"
+                        alt={platformConfig?.platformName || "Logo"}
                       />
                     )}
                     <span className="font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-                      Firma Digital <span className="text-[#002b6b]">Brascuba</span>
+                      {platformConfig?.platformName || (
+                        <>
+                          Firma Digital <span className="text-[#002b6b]">Brascuba</span>
+                        </>
+                      )}
                     </span>
                   </div>
 
@@ -642,12 +658,12 @@ function Login() {
                   </form>
                 </div>
 
-                {/* Columna Derecha: Ilustración Brascuba */}
+                {/* Columna Derecha: Ilustración Corporativa */}
                 <div className="hidden lg:flex lg:col-span-6 xl:col-span-6 justify-center items-center p-2 sm:p-4">
                   <div className="w-full max-w-[500px]">
                     <img
-                      src={login_img}
-                      alt="Firma Digital Brascuba"
+                      src={platformConfig?.loginImageUrl || login_img}
+                      alt={platformConfig?.platformName || "Firma Digital"}
                       className="w-full h-auto object-contain rounded-xl"
                     />
                   </div>

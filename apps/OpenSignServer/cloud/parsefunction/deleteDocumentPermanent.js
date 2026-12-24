@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Parse from 'parse/node';
+import { syncProjectCompletionStatus } from './projects.js';
 
 function getFilenameFromUrl(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return null;
@@ -184,6 +185,7 @@ export default async function deleteDocumentPermanent(req) {
 
   const docType = doc.get('Type');
   const docName = doc.get('Name') || docId;
+  const linkedProjectId = doc.get('project')?.id;
 
   // 4. Si es una carpeta
   if (docType === 'Folder') {
@@ -376,6 +378,10 @@ export default async function deleteDocumentPermanent(req) {
     // Destrucción total
     await doc.destroy({ useMasterKey: true });
     console.log(`[deleteDocumentPermanent] Documento "${docName}" (${docId}) eliminado completamente.`);
+  }
+
+  if (linkedProjectId) {
+    await syncProjectCompletionStatus(linkedProjectId, { triggerNotifications: false }).catch(() => {});
   }
 
   return {

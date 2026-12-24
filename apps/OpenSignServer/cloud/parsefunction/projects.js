@@ -5,7 +5,15 @@ import deleteDocumentPermanent from './deleteDocumentPermanent.js';
 import {
   notifyProjectMembersAdded,
   notifyProjectDocumentAdded,
+  notifyProject100PercentCompleted,
 } from './projectNotifications.js';
+import {
+  generateNextProjectCode,
+  generateNextDocumentCode,
+  buildProjectDocumentCode,
+  getPlatformConfigInternal,
+  getCategoriesForProjectType,
+} from './platformConfig.js';
 
 async function getAuthenticatedUser(request) {
   const sessionToken = request.headers['sessiontoken'] || request.headers['x-parse-session-token'];
@@ -79,7 +87,7 @@ export async function getProjectUsers(request) {
 
 export async function createProject(request) {
   const user = await getAuthenticatedUser(request);
-  const { name, contractNumber, counterparty, description, members } = request.params;
+  const { name, contractNumber, projectType, counterparty, description, members } = request.params;
 
   if (!name || !name.trim()) {
     throw new Parse.Error(Parse.Error.VALIDATION_ERROR, 'El nombre del proyecto es obligatorio.');
@@ -89,7 +97,11 @@ export async function createProject(request) {
   const project = new Project();
 
   project.set('name', name.trim());
-  project.set('contractNumber', contractNumber ? contractNumber.trim() : '');
+  if (projectType) {
+    project.set('projectType', String(projectType).trim());
+  }
+  const finalContractNumber = await generateNextProjectCode(projectType || '');
+  project.set('contractNumber', finalContractNumber);
   project.set('counterparty', counterparty ? counterparty.trim() : '');
   project.set('description', description ? description.trim() : '');
   project.set('status', 'In_Progress');
@@ -255,7 +267,7 @@ async function attachProjectStats(projects, currentUserId, isSuperAdmin = false)
   docQuery.containedIn('project', projectPointers);
   docQuery.notEqualTo('IsArchive', true);
   docQuery.notEqualTo('IsPurged', true);
-  docQuery.select(['project', 'IsCompleted', 'IsDeclined']);
+  docQuery.select(['project', 'IsCompleted', 'IsDeclined', 'documentCategory']);
   docQuery.limit(5000);
 
   // Resolver nombres reales de propietarios desde contracts_Users
@@ -270,9 +282,10 @@ async function attachProjectStats(projects, currentUserId, isSuperAdmin = false)
           .select(['UserId', 'Name', 'Email'])
       : null;
 
-  const [docs, ownerExtList] = await Promise.all([
+  const [docs, ownerExtList, cfg] = await Promise.all([
     docQuery.find({ useMasterKey: true }),
     ownerExtQuery ? ownerExtQuery.find({ useMasterKey: true }) : Promise.resolve([]),
+    getPlatformConfigInternal(),
   ]);
 
   const ownerNameMap = {};
@@ -288,16 +301,30 @@ async function attachProjectStats(projects, currentUserId, isSuperAdmin = false)
     const projId = doc.get('project')?.id;
     if (!projId) return;
     if (!statsMap[projId]) {
-      statsMap[projId] = { totalDocs: 0, completedDocs: 0, declinedDocs: 0 };
+      statsMap[projId] = { totalDocs: 0, completedDocs: 0, declinedDocs: 0, completedCats: new Set() };
     }
     statsMap[projId].totalDocs += 1;
-    if (doc.get('IsCompleted') === true) statsMap[projId].completedDocs += 1;
+    if (doc.get('IsCompleted') === true) {
+      statsMap[projId].completedDocs += 1;
+      const cat = doc.get('documentCategory');
+      if (cat) statsMap[projId].completedCats.add(cat);
+    }
     if (doc.get('IsDeclined') === true) statsMap[projId].declinedDocs += 1;
   });
 
   return projects.map((p) => {
     const json = p.toJSON();
-    const st = statsMap[p.id] || { totalDocs: 0, completedDocs: 0, declinedDocs: 0 };
+    const st = statsMap[p.id] || { totalDocs: 0, completedDocs: 0, declinedDocs: 0, completedCats: new Set() };
+    const activeCats = getCategoriesForProjectType(p.get('projectType') || '', cfg).filter(
+      (c) => c.active !== false
+    );
+    const reqCats = activeCats.filter((c) => c.isRequired === true);
+    const computedCompleted =
+      reqCats.length > 0
+        ? st.completedDocs > 0 && reqCats.every((c) => st.completedCats.has(c.name))
+        : st.totalDocs > 0 && st.completedDocs === st.totalDocs;
+    const computedStatus = computedCompleted ? 'Completed' : 'In_Progress';
+
     const ownerId = p.get('CreatedBy')?.id;
     const isOwner = ownerId === currentUserId;
     const ownerName =
@@ -308,12 +335,73 @@ async function attachProjectStats(projects, currentUserId, isSuperAdmin = false)
       'Usuario';
     return {
       ...json,
+      status: computedStatus,
       ownerName,
       isOwner,
       canManage: isOwner || isSuperAdmin,
       stats: st,
     };
   });
+}
+
+export async function syncProjectCompletionStatus(projectId, { triggerNotifications = true } = {}) {
+  if (!projectId) return null;
+  const project = await new Parse.Query('contracts_Project').get(projectId, { useMasterKey: true }).catch(() => null);
+  if (!project || project.get('IsArchive')) return null;
+
+  const cfg = await getPlatformConfigInternal();
+  const activeCategories = getCategoriesForProjectType(project.get('projectType') || '', cfg).filter(
+    (c) => c.active !== false
+  );
+  const requiredCategories = activeCategories.filter((c) => c.isRequired === true);
+
+  const docsQ = new Parse.Query('contracts_Document');
+  docsQ.equalTo('project', {
+    __type: 'Pointer',
+    className: 'contracts_Project',
+    objectId: projectId,
+  });
+  docsQ.notEqualTo('IsArchive', true);
+  docsQ.notEqualTo('IsPurged', true);
+  docsQ.select(['IsCompleted', 'documentCategory']);
+  docsQ.limit(1000);
+  const docs = await docsQ.find({ useMasterKey: true });
+
+  const hasAnyCompleted = docs.some((d) => d.get('IsCompleted') === true);
+  const completedCategorySet = new Set(
+    docs
+      .filter((d) => d.get('IsCompleted') === true)
+      .map((d) => d.get('documentCategory'))
+      .filter(Boolean)
+  );
+
+  const missingRequiredCategories = requiredCategories
+    .filter((c) => !completedCategorySet.has(c.name))
+    .map((c) => c.name);
+
+  const isComplete =
+    requiredCategories.length > 0
+      ? missingRequiredCategories.length === 0 && hasAnyCompleted
+      : docs.length > 0 && docs.every((d) => d.get('IsCompleted') === true);
+
+  const nextStatus = isComplete ? 'Completed' : 'In_Progress';
+  const prevStatus = project.get('status') || 'In_Progress';
+  if (prevStatus !== nextStatus) {
+    project.set('status', nextStatus);
+    await project.save(null, { useMasterKey: true });
+    if (triggerNotifications && nextStatus === 'Completed') {
+      notifyProject100PercentCompleted({ project, totalDocs: docs.length }).catch(() => {});
+    }
+  }
+
+  return {
+    status: nextStatus,
+    projectCategories: activeCategories,
+    requiredCategories: requiredCategories.map((c) => c.name),
+    missingRequiredCategories,
+    completedCategories: Array.from(completedCategorySet),
+    canDownloadZip: isComplete && hasAnyCompleted,
+  };
 }
 
 export async function getProjectById(request) {
@@ -388,8 +476,16 @@ export async function getProjectById(request) {
 
   const currentUserContactIds = contactMatches.map((c) => c.id);
 
+  const syncInfo = await syncProjectCompletionStatus(projectId, { triggerNotifications: false });
+
   const projectJson = project.toJSON();
   const isSuperAdmin = await isSuperAdminUser(user);
+  projectJson.status = syncInfo?.status || projectJson.status || 'In_Progress';
+  projectJson.projectCategories = syncInfo?.projectCategories || [];
+  projectJson.requiredCategories = syncInfo?.requiredCategories || [];
+  projectJson.missingRequiredCategories = syncInfo?.missingRequiredCategories || [];
+  projectJson.completedCategories = syncInfo?.completedCategories || [];
+  projectJson.canDownloadZip = Boolean(syncInfo?.canDownloadZip);
   projectJson.isOwner = isOwner;
   projectJson.canManage = isOwner || isSuperAdmin;
   projectJson.isSuperAdmin = isSuperAdmin;
@@ -459,10 +555,9 @@ export async function updateProject(request) {
   }
 
   if (name !== undefined && name.trim()) project.set('name', name.trim());
-  if (contractNumber !== undefined) project.set('contractNumber', contractNumber.trim());
   if (counterparty !== undefined) project.set('counterparty', counterparty.trim());
   if (description !== undefined) project.set('description', description.trim());
-  if (status !== undefined) project.set('status', status);
+  // El estado del proyecto se gestiona únicamente de forma automática según categorías obligatorias.
 
   let newlyAddedMembers = [];
   if (Array.isArray(members)) {
@@ -566,7 +661,7 @@ export async function getUnassignedDocuments(request) {
 
 export async function assignDocumentToProject(request) {
   const user = await getAuthenticatedUser(request);
-  const { documentId, projectId, documentCategory } = request.params;
+  const { documentId, projectId, documentCategory, documentType } = request.params;
 
   if (!documentId) {
     throw new Parse.Error(Parse.Error.VALIDATION_ERROR, 'documentId es requerido.');
@@ -607,14 +702,44 @@ export async function assignDocumentToProject(request) {
       throw new Parse.Error(Parse.Error.OPERATION_FORBIDDEN, 'No eres colaborador de este proyecto.');
     }
 
+    // Guardar el tipo y código previo si venía de documentos estándar
+    if (!currentProjPtr?.id) {
+      const prevDocType = doc.get('DocumentType');
+      const prevDocCode = doc.get('documentCode');
+      if (prevDocType) {
+        doc.set('previousDocumentType', prevDocType);
+      }
+      if (prevDocCode) {
+        doc.set('previousDocumentCode', prevDocCode);
+      }
+    }
+
     doc.set('project', {
       __type: 'Pointer',
       className: 'contracts_Project',
       objectId: projectId,
     });
     doc.unset('Folder');
-    if (documentCategory) doc.set('documentCategory', documentCategory);
+    doc.unset('DocumentType');
+    const finalCat = documentCategory || doc.get('documentCategory') || 'Contrato Principal';
+    doc.set('documentCategory', finalCat);
+
+    const projDocCode = await buildProjectDocumentCode({
+      projectContractNumber: targetProj.get('contractNumber') || '',
+      categoryName: finalCat,
+      projectType: targetProj.get('projectType') || '',
+    });
+    if (projDocCode) {
+      doc.set('documentCode', projDocCode);
+    } else {
+      doc.unset('documentCode');
+    }
+
     await doc.save(null, { useMasterKey: true });
+    await syncProjectCompletionStatus(projectId, { triggerNotifications: true });
+    if (currentProjPtr?.id && currentProjPtr.id !== projectId) {
+      await syncProjectCompletionStatus(currentProjPtr.id, { triggerNotifications: false });
+    }
     notifyProjectDocumentAdded({
       doc,
       project: targetProj,
@@ -622,9 +747,38 @@ export async function assignDocumentToProject(request) {
     }).catch(() => {});
     return { success: true };
   } else {
+    const prevType = doc.get('previousDocumentType');
+    const prevCode = doc.get('previousDocumentCode');
+    const finalDocType = prevType || (documentType ? String(documentType).trim() : '');
+
+    if (!finalDocType) {
+      throw new Parse.Error(
+        Parse.Error.VALIDATION_ERROR,
+        'Este documento no tenía tipo estándar previo. Debes seleccionar un Tipo de Documento para desvincularlo.'
+      );
+    }
+
     doc.unset('project');
     doc.unset('documentCategory');
+    doc.unset('previousDocumentType');
+    doc.unset('previousDocumentCode');
+    doc.set('DocumentType', finalDocType);
+
+    if (prevType && prevCode) {
+      doc.set('documentCode', prevCode);
+    } else {
+      const generatedCode = await generateNextDocumentCode(finalDocType);
+      if (generatedCode) {
+        doc.set('documentCode', generatedCode);
+      } else {
+        doc.unset('documentCode');
+      }
+    }
+
     await doc.save(null, { useMasterKey: true });
+    if (currentProjPtr?.id) {
+      await syncProjectCompletionStatus(currentProjPtr.id, { triggerNotifications: false });
+    }
     return { success: true };
   }
 }

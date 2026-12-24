@@ -3,6 +3,7 @@ export default function reportJson(id, currentUserId, isAdmin = false, bossUserI
     'IsSignyourself',
     'URL',
     'Name',
+    'documentCode',
     'Note',
     'SignedUrl',
     'AuditTrail',
@@ -445,6 +446,7 @@ export function applySearch({ reportId, baseWhere, searchTerm }) {
 
   const searchOr = [
     nameMatch,
+    { documentCode: { $regex: `.*${escaped}.*`, $options: 'i' } },
     { Signers: { $inQuery: { className: 'contracts_Contactbook', where: emailMatch } } },
   ];
 

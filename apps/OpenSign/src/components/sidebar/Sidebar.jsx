@@ -82,6 +82,14 @@ const Sidebar = () => {
                     pageType: "",
                     description: "",
                     objectId: "users"
+                  },
+                  {
+                    icon: "fa-light fa-sliders fa-fw",
+                    title: "Plataforma",
+                    target: "_self",
+                    pageType: "",
+                    description: "",
+                    objectId: "platform-settings"
                   }
                 ]
               };

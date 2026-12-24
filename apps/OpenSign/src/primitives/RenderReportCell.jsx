@@ -54,10 +54,15 @@ export const RenderReportCell = ({
       return (
         <td key={col} className="py-3 px-3 min-w-[200px] max-w-[260px]">
           <div
-            className="text-[13px] font-semibold break-words leading-snug text-gray-800"
+            className="text-[13px] font-semibold break-words leading-snug text-gray-800 flex items-center gap-1.5 flex-wrap"
             title={rowData?.Name}
           >
-            {rowData?.Name}
+            {rowData?.documentCode && (
+              <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                {rowData.documentCode}
+              </span>
+            )}
+            <span>{rowData?.Name}</span>
           </div>
           {docType && (
             <div className="mt-1">

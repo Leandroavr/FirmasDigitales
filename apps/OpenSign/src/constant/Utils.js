@@ -5315,3 +5315,9 @@ export const getProjectUsersApi = () => callProjectCloudFn("getProjectUsers", {}
 export const assignDocumentToProjectApi = (payload) => callProjectCloudFn("assignDocumentToProject", payload);
 export const getUnassignedDocumentsApi = () => callProjectCloudFn("getUnassignedDocuments", {});
 export const purgeDocumentApi = (docId) => callProjectCloudFn("deleteDocumentPermanent", { docId });
+
+// Helpers para Configuración de Plataforma y Prefijos
+export const getPlatformConfigApi = () => callProjectCloudFn("getPlatformConfig", {});
+export const updatePlatformConfigApi = (payload) => callProjectCloudFn("updatePlatformConfig", payload);
+export const getSequencesApi = () => callProjectCloudFn("getSequences", {});
+export const updateSequenceApi = (payload) => callProjectCloudFn("updateSequence", payload);
